@@ -500,11 +500,15 @@ pub(crate) fn show_keys(entries: &mut [MenuEntry], cx: &App) {
 
 fn decorate(entries: &mut [MenuEntry]) {
     drop_shadowed_button_keys(entries);
+    // Items read from Windows, the user's commands and the rows of the window or a page
+    // (`side.rs`) bring their own icon; the rest get their command's.
+    let brings =
+        |item: &MenuItem| item.icon.is_some() || matches!(item.command, MenuCommand::Side(..));
     for entry in entries {
         match entry {
             MenuEntry::Item(item) if !brings(item) => item.glyph = glyph_for(item.command),
             MenuEntry::Actions(items) => {
-                for item in items {
+                for item in items.iter_mut().filter(|item| !brings(item)) {
                     item.glyph = glyph_for(item.command);
                 }
             }

@@ -16,7 +16,6 @@ use arke_core::{Entry, NavKind, SearchHit};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, KeyBinding, MouseButton,
     MouseDownEvent, Pixels, RenderImage, SharedString, Window, div, prelude::*, px, svg,
-    uniform_list,
 };
 
 use super::super::checks::item_group;
@@ -36,7 +35,7 @@ use super::cells::{
     video_badge,
 };
 use super::decor::{Decoration, Marks, tile_name_cut, wrappable_tile_name};
-use super::shells::{has_ring, item_list, row_shell, tile_line, tile_visual};
+use super::shells::{has_ring, item_list, row_shell, tile_line, tile_shell, tile_visual};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::{ItemPicture, MediaKey};
@@ -421,16 +420,14 @@ impl Explorer {
                 DropPlace::folder(dir, Role::Tile, Self::drop_tab(cx)).look(look)
             })
         });
-        self.item_events(ix, place, cx)
-            .rounded(theme::r_8())
-            .border_1()
-            .border_color(if is_cursor && focused {
-                theme::signal_line()
-            } else {
-                theme::clear()
-            })
-            .when(is_selected, |d| d.bg(theme::list_selection(focused)))
-            .when(!is_selected, |d| d.hover(|s| s.bg(theme::wash())))
+        tile_shell(
+            self.item_events(ix, place, cx),
+            ix,
+            size,
+            selected,
+            ring,
+            focused,
+        )
     }
 
     /// The tab whose list runs the drops on this list's places, and their countdowns.

@@ -22,7 +22,7 @@ use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, ObjectFit, Pixels, RenderImage,
     SharedString, Window, anchored, deferred, div, img, linear_color_stop, linear_gradient, point,
-    prelude::*, px, svg, uniform_list,
+    prelude::*, px, svg,
 };
 
 use super::super::checks::item_group;

@@ -121,6 +121,41 @@ pub(super) fn sidebar_peek(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyE
     )
 }
 
+pub(super) fn show_bookmarks_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Star,
+        t!("settings.show_bookmarks_bar"),
+        None,
+        switch("show-bookmarks-bar", p.s.show_bookmarks_bar, |st| {
+            st.show_bookmarks_bar = !st.show_bookmarks_bar;
+        }),
+    )
+}
+
+/// Where the favorites bar goes: on top, or as a tree column on either side.
+pub(super) fn bookmarks_bar_place_options() -> [(BookmarksBarPlace, Cow<'static, str>); 3] {
+    [
+        (BookmarksBarPlace::Top, t!("settings.bookmarks_bar_top")),
+        (BookmarksBarPlace::Left, t!("settings.bookmarks_bar_left")),
+        (BookmarksBarPlace::Right, t!("settings.bookmarks_bar_right")),
+    ]
+}
+
+pub(super) fn bookmarks_bar_place(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Star,
+        t!("settings.bookmarks_bar_place"),
+        None,
+        choice(
+            "bookmarks-bar-place",
+            &bookmarks_bar_place_options(),
+            p.s.bookmarks_bar_place,
+            |st, v| st.bookmarks_bar_place = v,
+            p.ui,
+        ),
+    )
+}
+
 pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Subfolders,

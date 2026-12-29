@@ -701,6 +701,23 @@ pub(crate) fn entry_icon(entry: &Entry, size: Pixels) -> AnyElement {
     typed_icon(file_kind(entry), entry.extension(), size)
 }
 
+/// An item's icon or thumbnail: its own picture once loaded (`image`, drawn `image_size` wide,
+/// or `icon_size` for a system icon), else its type icon `icon_size` wide. For a list that
+/// isn't a folder's (the Recycle Bin), which has no [`super::decor::Decoration`].
+pub(crate) fn entry_visual(
+    entry: &Entry,
+    image: Option<ItemPicture>,
+    image_size: Pixels,
+    icon_size: Pixels,
+    scale: f32,
+) -> AnyElement {
+    match image {
+        Some(picture) if picture.own_icon => file_icon(picture.image, image_size),
+        Some(picture) => own_visual(picture.image, image_size, icon_size, scale),
+        None => entry_icon(entry, icon_size),
+    }
+}
+
 /// [`typed_icon`] for a file known by its path alone.
 pub(crate) fn path_icon(path: &Path, size: Pixels) -> AnyElement {
     let ext = path

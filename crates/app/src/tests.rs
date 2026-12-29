@@ -27,6 +27,45 @@ use crate::shell::{
 };
 use crate::workspace::{CloseTab, NewTab, Workspace};
 
+/// Small helpers the list-parity and page tests share: drawing a frame, changing a setting,
+/// where something was drawn, and a right click at a point.
+mod kit {
+    use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, VisualTestContext};
+
+    /// Draws a frame and lets what it started finish.
+    pub(super) fn draw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    /// Changes the settings with `f`, as Settings does, and draws the result.
+    pub(super) fn change(
+        cx: &mut VisualTestContext,
+        f: impl FnOnce(&mut crate::settings::Settings),
+    ) {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(f, cx);
+            });
+        });
+        draw(cx);
+    }
+
+    /// Where `selector` was drawn.
+    pub(super) fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
+        draw(cx);
+        cx.debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{selector} should be drawn"))
+    }
+
+    /// A right press and its release at `at`: the menu opens on the release.
+    pub(super) fn right_click_at(cx: &mut VisualTestContext, at: Point<Pixels>) {
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+    }
+}
+
 mod a11y_tree;
 mod archive_admin;
 mod archive_in;

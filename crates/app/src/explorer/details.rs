@@ -33,9 +33,9 @@ use super::header::{ColumnList, Divider, Measure, Resizing, SortedBy, label_cell
 use super::marquee::lines_on_screen;
 use super::view::cells::{date_cell, size_cell};
 use super::{AppEvent, Explorer, ViewMode, layout, spawn_thread};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::prefs::Col;
-use crate::splitter::{DragEnd, Look, Splitter};
 use crate::theme::{self, UiFont as _};
 use crate::workspace::TooltipBelowExt as _;
 

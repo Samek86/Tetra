@@ -1115,7 +1115,6 @@ pub(super) static ROWS: &[Row] = &[
         differs: |s, d| s.peek_at() != d.peek_at(),
         copy: |to, from| to.set_peek_at(from.peek_at()),
         words: |s| label_of(&tabs_sidebar::sidebar_peek_options(), &s.peek_at()),
-        report: |s| Some(said(s.peek_at())),
     })),
     Row::new(
         (P::SidebarHome, G::Sidebar, 20),

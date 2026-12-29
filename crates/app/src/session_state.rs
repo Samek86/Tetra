@@ -217,12 +217,6 @@ impl SessionState {
         followed
     }
 
-    /// Something was put on the shelf: whoever did it needs no telling of it. Returns whether that
-    /// changed anything.
-    pub(crate) fn shelf_used(&mut self) -> bool {
-        std::mem::replace(&mut self.shelf_hints, SHELF_HINTS_MAX) != SHELF_HINTS_MAX
-    }
-
     /// Puts the share root of a network location that was opened first in the network list,
     /// unless remembering folders is off (`on`) or the user took the share out of the list
     /// (`removed`). The one used least recently goes when the list is full. Only real SMB

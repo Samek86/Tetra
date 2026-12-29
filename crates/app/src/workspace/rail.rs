@@ -1210,8 +1210,9 @@ impl Sidebar {
             return Vec::new();
         };
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        crate::layout::places::arranged(&view.read(cx).places, settings)
-            .into_iter()
+        view.read(cx)
+            .places
+            .iter()
             .filter(|p| belongs(p.kind) && !settings.is_place_hidden(&p.path))
             .map(|place| {
                 let label = crate::place_names::place_label(&settings.place_names, place);

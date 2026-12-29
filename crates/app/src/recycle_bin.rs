@@ -38,32 +38,29 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, DispatchPhase, Entity,
-    EventEmitter, FocusHandle, Focusable, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollStrategy, SharedString, Subscription,
-    UniformListScrollHandle, WeakEntity, Window, actions, anchored, canvas, deferred, div, point,
-    prelude::*, px, svg, uniform_list,
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, WeakEntity, Window,
+    actions, deferred, div, prelude::*, px, svg,
 };
 
 use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::fs::{Fs, WatchEvent};
-use arke_core::sort::{MAX_SORT_KEYS, SortColumn};
-use arke_core::{Entry, Selection};
+use arke_core::{Entry, EntryKind, Selection};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::ops::{DeleteFiles, DeletePermanently};
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
-    ColumnList as _, ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer,
-    HoverPick, InvertSelection, Landing, Lines, ListBounds, ListTyping, Marquee, MarqueeList as _,
-    MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, OnRelease,
-    PointList as _, RecycledDrag, Resizing, SelectAll, Step, ToggleCursor, ToolbarKeys,
-    ToolbarStop as _, TypedList as _, access_key_text, access_text, assign_access, bind_steps,
-    confirm_keys, drawn_height, entry_visual, item_list, on_steps, row_height, scrolled,
-    shown_name, spawn_thread, typed_text, vertical_divider,
+    ColumnList as _, ConfirmButton, ConfirmKeys, DragPreview, DraggedFiles, Explorer, HoverPick,
+    IconSize, InvertSelection, Landing, Lines, ListBounds, ListTyping, Marquee, MarqueeList as _,
+    OnRelease, PointList as _, RecycledDrag, Resizing, SelectAll, Step, ToggleCursor, ToolbarKeys,
+    ToolbarStop as _, TypedList as _, ViewDetails, ViewIcons, ViewIconsExtraLarge, ViewIconsMedium,
+    ViewIconsSmall, ViewMode, bind_steps, confirm_keys, drawn_height, entry_visual, item_list,
+    on_steps, row_height, scrolled, shown_name, spawn_thread, typed_text, vertical_divider,
 };
 use crate::media::{ItemPicture, MediaKey};
 use crate::op_center::OpCenter;
@@ -76,13 +73,11 @@ use crate::theme;
 
 mod admin;
 mod columns;
-mod columns;
 mod menu;
 mod order;
 mod select;
 mod sort;
 
-use columns::from_width;
 use order::{Change, Reordering};
 use select::BinItem;
 
@@ -245,11 +240,6 @@ struct FailureKeys {
     take: bool,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent flags of the page: listing state, pending presses of a row"
-)]
-
 /// How the settings say items are shown, as of the last frame: the same display settings as a
 /// folder's list (density, check boxes, extensions, thumbnails).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -261,7 +251,7 @@ struct Display {
 }
 
 impl Display {
-    fn now(cx: &App) -> Self {
+    fn now(cx: &mut App) -> Self {
         let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
         Self {
             density: settings.density,
@@ -272,6 +262,10 @@ impl Display {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of the page: listing state, pending presses of a row"
+)]
 pub(crate) struct RecycleBin {
     shell: Arc<dyn Shell>,
     focus: FocusHandle,
@@ -501,6 +495,24 @@ impl gpui::Global for BinChanged {}
 /// Tells the page the bin changed without it ([`BinChanged`]).
 pub(crate) fn bin_changed(cx: &mut App) {
     cx.set_global(BinChanged);
+}
+
+/// `item` as a list entry, for what a folder's rows share: its shown name and its icon.
+fn row_entry(item: &BinItem) -> Entry {
+    let kind = if item.is_dir {
+        EntryKind::Dir
+    } else {
+        EntryKind::File
+    };
+    Entry::new(Arc::clone(&item.name), kind, item.size, item.deleted, 0)
+}
+
+/// What a screen reader reads of an item: its name as shown, then where it was, when it was
+/// deleted and its size, as the columns show them.
+fn item_a11y_label(item: &BinItem, extensions: bool, deleted: &str, size: &str) -> String {
+    let name = shown_name(&row_entry(item), extensions);
+    let from = item.from.display().to_string();
+    crate::a11y::item_label(&name, &[&from, deleted, size])
 }
 
 /// What kind of item an entry of the bin is, for its icon and drag card.
@@ -947,6 +959,11 @@ impl RecycleBin {
         }
     }
 
+    /// The item shown at `row`, if there is one.
+    fn at_row(&self, row: usize) -> Option<&BinItem> {
+        self.items.get(self.item_at(row)?)
+    }
+
     /// The items shown, in order.
     fn shown_items(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.row_count()).filter_map(|row| self.item_at(row))
@@ -1094,8 +1111,9 @@ impl RecycleBin {
         let shell = Arc::clone(&self.shell);
         let (tx, rx) = flume::bounded(1);
         spawn_thread("recycle-cut", move || {
-            let set = shell.set_clipboard_text(&names);
-            let _ = tx.send(set.map(|()| shell.clipboard_seq()));
+            let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
+            let set = shell.set_clipboard_text(&names.join("\r\n"));
+            let _ = tx.send(set.map(|()| BinCut::new(shell.clipboard_seq(), Arc::new(items))));
         });
         cx.spawn(async move |this, cx| {
             let Ok(set) = rx.recv_async().await else {
@@ -1419,10 +1437,6 @@ impl RecycleBin {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the page's element tree, top to bottom"
-    )]
     fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.scale = window.scale_factor();
         self.display = Display::now(cx);
@@ -1435,7 +1449,7 @@ impl RecycleBin {
         self.sync_failure_keys(window, cx);
         // The original location column shows while the list leaves Name its minimum beside it,
         // however wide the window is: a sidebar or a dragged column takes room too (#1948).
-        let from = from_width(self.list_width(window));
+        let from = self.origin_width(self.list_width(window));
         let focused = self.focus.is_focused(window);
         let body = self.render_body(from, focused, cx);
         let page = div()
@@ -1528,6 +1542,15 @@ impl RecycleBin {
             ))
             .into_any_element()
     }
+
+    /// The view keys (Ctrl+Shift+1..4 and Details) are the page's own, so they don't change
+    /// the folder behind it. The bin is drawn as details only for now, so there is nothing
+    /// to switch yet.
+    #[expect(
+        clippy::unused_self,
+        reason = "the view switch it will hold is the page's own"
+    )]
+    fn show_view(&mut self, _view: ViewMode, _size: Option<IconSize>, _cx: &mut Context<Self>) {}
 
     /// The page's keys: those of its list, as a folder's.
     fn key_actions(
@@ -1879,12 +1902,13 @@ impl RecycleBin {
         )
         .on_mouse_down(
             MouseButton::Right,
-            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.row_right_press(&right, row, event.position, cx);
+            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                this.row_right_press(&right, row, window, cx);
             }),
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "a row's element tree, left to right")]
     fn render_rows(
         &mut self,
         range: Range<usize>,
@@ -1925,7 +1949,8 @@ impl RecycleBin {
                 };
                 // The outer box fills the list width with side margins; the inner one is the row
                 // (columns aligned with the header).
-                let label = || item_a11y_label(item, &deleted, &size);
+                let extensions = self.display.extensions;
+                let label = || item_a11y_label(item, extensions, &deleted, &size);
                 let el = div()
                     // The item's own, not the row's: a press goes on with the item when the
                     // rows move under it.

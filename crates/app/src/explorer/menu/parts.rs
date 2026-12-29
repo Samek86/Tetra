@@ -518,26 +518,7 @@ impl Explorer {
             // It may have a pinned command nothing else brought (#3054).
             sync_pins(menu, cx);
             self.run_pending_pin(cx);
-            self.run_picked(cx);
             self.fill_lazy_for_pins(cx);
-            cx.notify();
-        }
-    }
-
-    /// Every packaged command for the menu was read, after the whole Windows menu: an item still
-    /// waited for isn't there this time.
-    fn handle_packaged_done(&mut self, request: u64, cx: &mut Context<Self>) {
-        let Some(menu) = self
-            .context_menu
-            .open
-            .as_mut()
-            .filter(|m| m.whole_request == Some(request))
-        else {
-            return;
-        };
-        if menu.all_items_in() {
-            menu.refresh_inline();
-            menu.close_gone();
             cx.notify();
         }
     }

@@ -18,8 +18,8 @@ use std::time::SystemTime;
 use arke_core::selection::position;
 use arke_core::{Entry, EntryKind, Selection};
 use gpui::{
-    Axis, Bounds, ClickEvent, Context, FocusHandle, MouseDownEvent, Pixels, Point, Window, point,
-    px,
+    App, Axis, Bounds, ClickEvent, Context, FocusHandle, MouseDownEvent, Pixels, Point, Window,
+    point, px,
 };
 
 use super::RecycleBin;
@@ -498,7 +498,7 @@ impl PointList for RecycleBin {
         self.items.get(ix).map(|item| Arc::clone(&item.now))
     }
 
-    fn may_point(&self) -> bool {
+    fn may_point(&self, _: &App) -> bool {
         self.marquee.is_none() && self.ask.is_none()
     }
 
@@ -507,11 +507,10 @@ impl PointList for RecycleBin {
             return;
         }
         let at_cursor = self.cursor == Some(row);
-        if self.hover_pick.picked && stays_picked(&self.selection, key, at_cursor) {
+        if stays_picked(&self.selection, key, at_cursor) {
             return;
         }
         self.select_row(row);
-        self.hover_pick.picked = true;
         cx.notify();
     }
 }

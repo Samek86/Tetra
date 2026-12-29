@@ -56,7 +56,8 @@ impl MarqueeList for Explorer {
             bounds: self.list_bounds.get(),
             rows: self.marquee_origin(),
             scroll: self.marquee_list().0.borrow().base_handle.clone(),
-            strip: self.strip_back(),
+            // Tetra's column view has no sideways strip of levels to move the list.
+            strip: px(0.),
             sideways: self.flow_active(),
         }
     }
@@ -90,7 +91,7 @@ impl MarqueeList for Explorer {
         self.press.rename = None;
     }
 
-    fn takes_finger(&self, start: Point<Pixels>, axis: Axis, cx: &Context<Self>) -> bool {
+    fn takes_finger(&self, start: Point<Pixels>, axis: Axis, _cx: &Context<Self>) -> bool {
         // The levels above the column view's current column have no marquee.
         let above = self.columns_active() && start.x < self.marquee_origin().x;
         self.marquee_allowed() && !above && !self.finger_scrolls(axis)
@@ -348,7 +349,9 @@ impl Explorer {
     /// A rubber-band box is being dragged. Empty-space double-click must not
     /// navigate while that selection is in progress.
     pub(super) fn marquee_dragging(&self) -> bool {
-        self.marquee.as_ref().is_some_and(|m| m.dragging)
+        self.marquee
+            .as_ref()
+            .is_some_and(drawn::Marquee::is_dragging)
     }
 
     /// Tests: the space left of the grid's first column.

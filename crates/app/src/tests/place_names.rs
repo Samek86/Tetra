@@ -235,7 +235,7 @@ fn a_taller_window_shows_no_row_as_cut_off(cx: &mut TestAppContext) {
         shares.extend((0..12).map(|n| PathBuf::from(format!(r"\\nas\share {n:02}"))));
     });
     for collapsed in [false] {
-        change(cx, |st| st.sidebar_collapsed = collapsed);
+        change(cx, move |st| st.sidebar_collapsed = collapsed);
         // Heights apart by less than a row, so that one of them cuts a row off.
         let cut = (0..4).any(|n| {
             cx.simulate_resize(gpui::size(px(1000.), px(500. + 9. * n as f32)));

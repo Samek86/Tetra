@@ -315,6 +315,13 @@ pub(crate) trait MarqueeList: Sized + 'static {
     }
 }
 
+impl<R> Marquee<R> {
+    /// Past the drag threshold: the box is drawn and the selection follows it.
+    pub(crate) const fn is_dragging(&self) -> bool {
+        self.dragging
+    }
+}
+
 impl<R: PartialEq> Marquee<R> {
     /// Whether it was started from the blank space of `row`: the row doesn't drag its item then.
     pub(crate) fn is_from(&self, row: &R) -> bool {

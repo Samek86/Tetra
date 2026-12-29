@@ -261,6 +261,8 @@ impl Explorer {
                 let shortcut = row.shortcut.as_deref().map(kept);
                 let mut item = text_row(row.label, shortcut, row.command, true);
                 item.checked = row.checked;
+                item.danger = row.danger;
+                item.glyph = row.icon;
                 MenuEntry::Item(item)
             };
             // The letters were given out among these rows, each to one (`assign_access`).
@@ -278,14 +280,6 @@ impl Explorer {
         let entries = as_set(entries, place.extended, place.keeps, cx);
         let entries = self.without_empty_more_options(entries, &targets);
         let mut menu = ContextMenu::new(place.position, entries, cx.focus_handle(), targets, None);
-        // A menu's icons go by command, which a row of the window's own has none of.
-        for entry in &mut menu.entries {
-            if let MenuEntry::Item(item) = entry
-                && let MenuCommand::Side(ix) = item.command
-            {
-                item.glyph = icons.get(ix).copied().flatten();
-            }
-        }
         menu.extended = place.extended;
         menu.covers = LEFT_OUT.to_vec();
         menu.run_by = RunBy::Window;

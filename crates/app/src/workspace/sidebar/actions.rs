@@ -80,11 +80,12 @@ impl Workspace {
             return;
         }
         let shell = Arc::clone(&self.services.shell);
-        let folders = crate::ask::on_thread("network-locations", move || {
-            shell.network_locations_to(&share)
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("network-locations", move || {
+            let _ = tx.send(shell.network_locations_to(&share));
         });
         cx.spawn_in(window, async move |_, cx| {
-            let folders = folders.await.unwrap_or_default();
+            let folders = rx.recv_async().await.unwrap_or_default();
             let _ = view.update_in(cx, |e, window, cx| {
                 e.delete_dropped(folders, true, window, cx);
             });

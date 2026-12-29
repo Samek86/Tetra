@@ -1170,6 +1170,7 @@ impl Sidebar {
                 None,
                 current,
                 false,
+                false,
                 out,
                 cx,
             );

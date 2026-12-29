@@ -1986,13 +1986,6 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = root;
         false
     }
-    /// The drives there are now, each with its kind as the system numbers it, to see whether one
-    /// came or went (`drive_check.rs`): what the system has noted about them, no drive is read.
-    /// `None` when that isn't known, or where the system always says when one does (Linux).
-    /// Background thread.
-    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
-        None
-    }
     /// Whether `root` is a mapped drive the system remembers but hasn't connected (#1972): listed,
     /// and connected when it is opened. From the system's own record, no network; background
     /// thread.

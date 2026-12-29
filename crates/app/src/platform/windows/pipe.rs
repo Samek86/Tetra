@@ -960,7 +960,7 @@ mod tests {
     fn a_client_checks_the_servers_exe() {
         let name = test_pipe("identity");
         serve(listen_at(name.clone()).unwrap(), |_| true);
-        let pipe = connect(&name).unwrap();
+        let pipe = connect(&name, BUSY_WAIT).unwrap();
         assert!(server_is_this_exe(&pipe));
         assert!(!server_runs(&pipe, Path::new(r"C:\elsewhere\tetra.exe")));
     }

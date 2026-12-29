@@ -1869,6 +1869,23 @@ pub(crate) const NET_PLACES_MAX: usize = 6;
 const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
+    /// Where resting the pointer opens the collapsed sidebar, if at all.
+    pub(crate) const fn peek_at(&self) -> PeekAt {
+        match (self.sidebar_peek, self.sidebar_peek_edge) {
+            (false, _) => PeekAt::Off,
+            (true, false) => PeekAt::Column,
+            (true, true) => PeekAt::Edge,
+        }
+    }
+
+    /// Off keeps where it was, for the column's own menu to turn it on again there.
+    pub(crate) const fn set_peek_at(&mut self, at: PeekAt) {
+        self.sidebar_peek = !matches!(at, PeekAt::Off);
+        if self.sidebar_peek {
+            self.sidebar_peek_edge = matches!(at, PeekAt::Edge);
+        }
+    }
+
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(

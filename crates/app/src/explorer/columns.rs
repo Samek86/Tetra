@@ -36,8 +36,8 @@ use super::enter::{into_zip, is_zip};
 use super::view::cells::{RenamePlace, name_cell, rename_box_h};
 use super::view::decor::Marks;
 use super::{
-    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, HoverList as _, Look,
-    TakesDrops as _, ViewMode, layout,
+    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
+    layout,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

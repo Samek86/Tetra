@@ -592,9 +592,7 @@ fn a_space_character_after_the_key_leaves_quick_look_open(cx: &mut TestAppContex
     wait_until(cx, &view, "load", loaded(r"C:\q"));
     cx.simulate_keystrokes("down space");
     assert!(view.update(cx, |v, _| v.quick_look.open));
-    view.update_in(cx, |v, window, cx| {
-        gpui::EntityInputHandler::replace_text_in_range(v, None, " ", window, cx);
-    });
+    cx.simulate_input(" ");
     assert!(
         view.update(cx, |v, _| v.quick_look.open),
         "the space character is the same press"
