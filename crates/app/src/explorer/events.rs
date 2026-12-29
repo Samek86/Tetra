@@ -101,6 +101,19 @@ impl Explorer {
                     cx.notify();
                 }
             }
+            AppEvent::TaggedListed {
+                serial,
+                query,
+                results,
+            } => {
+                if self.search.mode
+                    && self.search.tagged_serial == serial
+                    && self.query == query
+                {
+                    self.show_search_results(results);
+                    cx.notify();
+                }
+            }
             AppEvent::DriveLocked(path) => self.drive_is_locked(&path, cx),
             AppEvent::DriveNotLocked => self.restore_after_failed_drive(cx),
             AppEvent::DriveBroken { root, fault } => self.drive_is_broken(&root, &fault, cx),

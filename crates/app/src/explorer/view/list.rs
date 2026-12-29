@@ -1856,7 +1856,8 @@ impl Explorer {
                     )
                 }
                 Some(r) if r.hits.is_empty() && !r.searching => {
-                    self.no_match_state(t!("list.no_match").into_owned(), None, cx)
+                    let missing = super::super::search::missing_info(r.missing);
+                    self.no_match_state(t!("list.no_match").into_owned(), missing, cx)
                 }
                 Some(_) => {
                     let items = self.search_row_count();

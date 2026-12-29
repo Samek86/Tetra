@@ -1214,6 +1214,34 @@ fn tag_chips_search_by_tag(cx: &mut TestAppContext) {
     });
 }
 
+/// `tag:` lists everything with the tag on the whole computer, not only below the folder
+/// shown, and counts what can't be found now.
+#[gpui::test]
+fn tag_search_lists_the_whole_computer(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\k", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\other", vec![file("x.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\k");
+    wait_until(cx, &view, "load", loaded(r"C:\k"));
+    cx.update(|_, cx| {
+        assert!(crate::tags::create_and_assign(
+            "Work",
+            "blue",
+            &[
+                PathBuf::from(r"C:\other\x.txt"),
+                PathBuf::from(r"C:\gone.txt"),
+            ],
+            cx,
+        ));
+    });
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("tag:Work");
+    wait_until(cx, &view, "tagged anywhere", |v| {
+        view_names(v) == ["x.txt"]
+            && v.search.results.as_ref().is_some_and(|r| r.missing == 1)
+    });
+}
+
 /// A filter's menu closes on a press anywhere outside it, like any menu: blank space in the
 /// panel, another filter (whose menu opens instead) or its own button.
 #[gpui::test]

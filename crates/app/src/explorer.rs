@@ -472,6 +472,13 @@ pub(crate) struct Services {
 pub(crate) enum AppEvent {
     Io(IoEvent),
     Search(SearchResults),
+    /// Everything with the tags asked for, wherever it is, checked against the disk
+    /// (`search.rs` `show_tagged`); `serial` and `query` drop a stale answer.
+    TaggedListed {
+        serial: u64,
+        query: String,
+        results: SearchResults,
+    },
     Places(Vec<Place>),
     /// Refreshed disk capacity: (root, (free, total)).
     DiskSpace(Vec<(PathBuf, (u64, u64))>),

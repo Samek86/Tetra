@@ -2989,6 +2989,30 @@ tags.search_hint:
   fr: Choisissez des étiquettes pour trouver les fichiers qui les ont toutes.
   ko: 태그를 고르면 고른 태그를 모두 가진 파일을 찾습니다.
   th: เลือกแท็กเพื่อค้นหาไฟล์ที่มีแท็กเหล่านั้นทั้งหมด
+tags.missing_one:
+  en: "%{count} can't be found right now"
+  zh-TW: "有 %{count} 個目前找不到"
+  zh-CN: "有 %{count} 个目前找不到"
+  de: "%{count} derzeit nicht auffindbar"
+  es: "%{count} no se encuentra ahora"
+  pt-BR: "%{count} não encontrado no momento"
+  ja: "%{count} 個は現在見つかりません"
+  ru: "Сейчас не найдено: %{count}"
+  fr: "%{count} introuvable pour l'instant"
+  ko: "%{count}개는 지금 찾을 수 없습니다"
+  th: "ขณะนี้หาไม่พบ %{count} รายการ"
+tags.missing_other:
+  en: "%{count} can't be found right now"
+  zh-TW: "有 %{count} 個目前找不到"
+  zh-CN: "有 %{count} 个目前找不到"
+  de: "%{count} derzeit nicht auffindbar"
+  es: "%{count} no se encuentran ahora"
+  pt-BR: "%{count} não encontrados no momento"
+  ja: "%{count} 個は現在見つかりません"
+  ru: "Сейчас не найдено: %{count}"
+  fr: "%{count} introuvables pour l'instant"
+  ko: "%{count}개는 지금 찾을 수 없습니다"
+  th: "ขณะนี้หาไม่พบ %{count} รายการ"
 tags.none:
   en: No tags yet. Add one from a file's Tags menu.
   zh-TW: 尚無標籤。可從檔案的「標籤」選單新增。
