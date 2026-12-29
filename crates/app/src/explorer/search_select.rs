@@ -294,6 +294,8 @@ impl Explorer {
             Some(ix) => Some(ix.min(len - 1)),
             // On "Similar results" (just opened): it stays there.
             None if self.similar_focused() => None,
+            // The user took the selection away: results arriving again don't bring one back.
+            None if self.search_pick.picked => None,
             None => Some(0),
         };
         self.search.results = Some(results);
@@ -305,6 +307,10 @@ impl Explorer {
     /// now in its place is selected, as after a delete in a folder.
     pub(super) fn sync_search_pick(&mut self) {
         if !self.search_pick.picked {
+            return;
+        }
+        // Nothing was selected: nothing is left to keep, and none is brought back.
+        if self.search_pick.selection.is_empty() && self.search.cursor.is_none() {
             return;
         }
         let Some(keys) = self.search_keys() else {
