@@ -397,7 +397,34 @@ impl Workspace {
     pub(super) fn tab_merge_tint(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let merge = self.tab_merge.as_ref()?;
         let heights = self.tabs.get(self.active)?.grid.heights.clone();
-        let rect = grid::drop_preview(&heights, &self.pane_cells(), merge.pane, merge.zone)?;
+        let cells = self.pane_cells();
+        let mut rect = grid::drop_preview(&heights, &cells, merge.pane, merge.zone)?;
+        // Exactly the paper the tab goes to (#3097): with one pane, the split it would open
+        // shares the width with the preview beside it, not over it.
+        if self.tabs[self.active].panes.len() == 1
+            && matches!(merge.zone, Zone::Left | Zone::Right)
+            && let Some(cell) = cells.get(merge.pane)
+            && let Some(dropped) = self.tabs.get(merge.from).and_then(|tab| tab.panes.first())
+        {
+            let active = &self.tabs[self.active].panes[0].view;
+            let reserve = self
+                .preview_beside([active, &dropped.view], 1, cx)
+                .map_or(0., |shared| f32::from(shared.reserve()));
+            let available = (cell.w - reserve).max(0.);
+            let half = available / 2.;
+            rect = if merge.zone == Zone::Left {
+                Cell {
+                    w: half,
+                    ..*cell
+                }
+            } else {
+                Cell {
+                    x: cell.x + half,
+                    w: available - half,
+                    ..*cell
+                }
+            };
+        }
         Some(
             div()
                 .id("split-drop-tint")

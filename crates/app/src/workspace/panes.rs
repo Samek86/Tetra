@@ -394,6 +394,39 @@ impl Workspace {
         self.note_panes_drawn(cx);
     }
 
+    /// The preview beside `views`, the two panes of a split sharing the width equally, following
+    /// the side `in_use`: one preview for the tab, at its right end. A side in the column view
+    /// previews in its own last column instead, so none is drawn then (#806). Nor beside Home.
+    pub(super) fn preview_beside(
+        &self,
+        views: [&gpui::Entity<crate::explorer::Explorer>; 2],
+        in_use: usize,
+        cx: &gpui::App,
+    ) -> Option<crate::explorer::SharedPreview> {
+        let host = views[in_use];
+        let followed = host.read(cx);
+        if !followed.display.preview_pane
+            || followed.columns_active()
+            || self.home_of(host.entity_id()).is_some()
+        {
+            return None;
+        }
+        crate::explorer::shared_preview(
+            self.last_viewport_width,
+            self.panes_width_hint(),
+            &[0.5, 0.5],
+            &views.map(|view| view.read(cx).bare_list_width()),
+            &views.map(|view| view.read(cx).comfy_list_width()),
+            crate::prefs::preview_width(),
+        )
+    }
+
+    /// The room the shared preview takes at the right end of the panes, its gap included.
+    pub(super) fn preview_reserve(&self) -> gpui::Pixels {
+        self.shared_preview
+            .map_or(px(0.), crate::explorer::SharedPreview::reserve)
+    }
+
     /// Tells the panes that came to the front since the last frame, and the ones now behind
     /// another tab, so what those keep up to date waits until they are back.
     fn note_panes_drawn(&mut self, cx: &mut Context<Self>) {
