@@ -835,7 +835,7 @@ impl Explorer {
         // A folder size the preview pane shows is measured again too; the status row's is,
         // once the new listing is in (`status_total.rs`).
         self.preview
-            .update(cx, super::preview::pane::PreviewPane::refresh_folder_total);
+            .update(cx, super::preview::PreviewPane::refresh_folder_total);
         crate::media::MediaStore::reread_icons(cx);
         self.revisit_cloud_folder();
         self.reload(cx);
