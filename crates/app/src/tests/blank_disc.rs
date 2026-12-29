@@ -32,13 +32,24 @@ fn open_unlisted(shell: &Arc<FakeShell>, cx: &mut TestAppContext) -> Entity<Expl
 }
 
 /// A blank disc whose listing fails before anything is known about it gets the same note, not the
-/// page of a broken drive.
+/// page of a broken drive, and keeps it when what was asked as it was opened is answered at last:
+/// that answer took the note away.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn a_blank_disc_that_cant_be_listed_shows_the_note(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     shell.blank_discs.lock().push(PathBuf::from(DISC));
+    let (answer, gate) = flume::bounded(0);
+    *shell.disc_gate.lock() = Some(gate);
     let view = open_unlisted(&shell, cx);
+    view.update(cx, |v, _| {
+        assert_eq!(v.blank_disc.as_deref(), Some(Path::new(DISC)));
+    });
+    answer.send(()).unwrap();
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
     view.update(cx, |v, _| {
         assert_eq!(v.blank_disc.as_deref(), Some(Path::new(DISC)));
         v.burn_in_file_explorer();
