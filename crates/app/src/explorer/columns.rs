@@ -36,8 +36,8 @@ use super::enter::{into_zip, is_zip};
 use super::view::cells::{RenamePlace, name_cell, rename_box_h};
 use super::view::decor::Marks;
 use super::{
-    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
-    layout,
+    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, HoverList as _, Look,
+    TakesDrops as _, ViewMode, layout,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -250,7 +250,7 @@ impl Explorer {
             return;
         }
         window.focus(&self.list_focus, cx);
-        self.press.hover_pick = None;
+        self.press.hover_pick.clear();
         self.pick_in_level(dir, name);
         self.note_right_press(event.position, cx);
         self.make_early_menu(event.modifiers.shift, cx);

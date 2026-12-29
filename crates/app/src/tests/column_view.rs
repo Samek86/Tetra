@@ -5,6 +5,7 @@
 use gpui::{Modifiers, MouseButton, Pixels, Point, point, px};
 
 use super::*;
+use crate::explorer::HoverList as _;
 use crate::prefs::ViewColumn;
 use crate::settings::{ColumnViewWidths, SettingsStore};
 

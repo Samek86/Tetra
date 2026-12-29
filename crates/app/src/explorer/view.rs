@@ -19,7 +19,7 @@ use gpui::{
 
 use super::drop_policy::Role;
 use super::layout;
-use super::{DropPlace, TakesDrops as _};
+use super::{ColumnList as _, DropPlace, TakesDrops as _};
 use super::{Explorer, ExplorerEvent, FocusOtherPane, GoBack, GoForward, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -32,6 +32,7 @@ mod flow;
 pub(super) mod list;
 mod photo_scrubber;
 mod photos;
+pub(super) mod shells;
 pub(super) mod toasts;
 
 pub(crate) use photo_scrubber::ScrubberState;

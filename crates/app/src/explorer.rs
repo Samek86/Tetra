@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::{
     DirModel, DirService, Entry, Fs, Gen, History, IoEvent, ListTiming, NavKind, NavPage,
-    SearchResults, SearchService, Selection, SortSpec, TypeAhead,
+    SearchResults, SearchService, Selection, SortSpec,
 };
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, ScrollStrategy,
@@ -29,7 +29,7 @@ mod asked_sizes;
 mod backdrop;
 mod bar_layout;
 mod bin_ask;
-mod checks;
+pub(crate) mod checks;
 pub(crate) use checks::{Check, check_box};
 mod cloud;
 mod columns;
@@ -63,11 +63,11 @@ mod folder_view;
 mod frame;
 mod get_access;
 pub(crate) mod groups;
+mod header;
 mod icons;
 mod kept_search;
 mod late_files;
 mod layout;
-mod list_ime;
 mod localized_names;
 pub(crate) mod markdown_view;
 mod marquee;
@@ -81,6 +81,8 @@ mod paste_data;
 mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
+mod point;
+pub(crate) use point::{HoverPick, PointList, stays_picked};
 mod preview;
 mod refresh_flash;
 pub(crate) mod restore_undo;
@@ -110,13 +112,17 @@ pub(crate) use sort_flyout::{
 mod sortopts;
 mod status_chip;
 mod status_total;
+mod step;
+pub(crate) use step::{Landing, Lines, Step, bind_steps, on_steps};
 mod title_menu;
 mod toolbar;
 pub(crate) use toolbar::{FlyoutKeys, ToolbarKeys, ToolbarStop};
 mod top_bar;
 mod tree;
+mod typing;
 #[cfg(test)]
 pub(crate) use sizes::{FolderSize, outdate as outdate_sizes};
+pub(crate) use typing::{ListTyping, TypedList, typed_text};
 mod vcs;
 mod view;
 mod viewopts;
@@ -131,7 +137,9 @@ pub(crate) use dnd::{
 #[cfg(test)]
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
 pub(crate) use facts::fixed_by_path;
-pub(crate) use icons::{IconSize, lines_per_notch, wheel_notches};
+pub(crate) use icons::{
+    IconSize, ZoomList, ZoomTarget, lines_per_notch, wheel_notches, zoom as icon_zoom,
+};
 pub(crate) use layout::{SharedPreview, shared_preview};
 pub(crate) use menu::{Pack, app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
@@ -140,9 +148,11 @@ pub(crate) use menu::{
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
 pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
-// The menus of folders and files outside the file list, and the submenus of the window's own
-// menus, which are the file list's menu's.
-pub(crate) use menu::{MenuCommand, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron};
+// The menus of folders and files outside the file list and of a page's items, and the submenus of
+// the window's own menus, which are the file list's menu's.
+pub(crate) use menu::{
+    MenuCommand, PageMenu, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron,
+};
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
 pub(crate) use preview::{MdImages, TextSelect, load_markdown_images};
@@ -150,6 +160,7 @@ pub(crate) use preview::{MdImages, TextSelect, load_markdown_images};
 pub(crate) use preview::{PreviewBody, PreviewData};
 #[cfg(test)]
 pub(crate) use preview::{Saved, saved_since, take_built_rows_for_test};
+pub(crate) use selection::{OnRelease, press_selection, release_selection};
 pub(crate) use top_bar::{
     AdminAlone, TitleLayout, page_search_row, tabs_in_title_bar, title_name_width,
     title_search_place,
@@ -163,7 +174,11 @@ pub(crate) use conflicts::Answers;
 #[cfg(test)]
 pub(crate) use conflicts::Choice;
 pub(crate) use details::text_width;
-pub(crate) use marquee::{beside_text, marquee_box};
+pub(crate) use header::{ColumnList, Divider, Measure, Resizing, SortedBy, label_cell};
+pub(crate) use marquee::{
+    Ground, ListBounds, Marquee, MarqueeList, Tiles, beside_text, drawn_height, lines_between,
+    lines_on_screen, select_hits,
+};
 pub(crate) use ops::commit_problem;
 pub(crate) use ops::{
     CopyFiles, CutFiles, DeleteFiles, NewFolder, PasteFiles, RedoFileOp, RedoStack, RenameFile,
@@ -177,15 +192,20 @@ pub(crate) use view::buttons::{
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
-pub(crate) use view::cells::shown_file_name;
 pub(crate) use view::cells::size_box;
 pub(crate) use view::cells::{
     entry_icon, entry_visual, file_icon, kind_icon, known_folder_icon, path_icon, typed_icon,
 };
+pub(crate) use view::cells::{row_wash, shown_file_name, shown_name};
 #[cfg(test)]
 pub(crate) use view::decor::drawn;
 #[cfg(test)]
 pub(crate) use view::list::grid_columns;
+// What every list of items is built from.
+pub(crate) use view::shells::{
+    has_ring, item_list, row_height, row_shell, scrolled, tile_line, tile_name, tile_shell,
+    tile_visual,
+};
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
 use crate::bench::Bench;
@@ -309,35 +329,12 @@ pub(crate) fn bind_keys(cx: &mut App) {
     view::toasts::bind_keys(cx);
     view::list::bind_failed_keys(cx);
     crate::properties::bind_keys(cx);
+    bind_steps("FileList", cx);
     let list = Some("FileList");
     let root = Some("Explorer");
     let filter = Some("FilterBar");
     cx.bind_keys([
-        KeyBinding::new("up", SelectPrev, list),
-        KeyBinding::new("down", SelectNext, list),
-        KeyBinding::new("pageup", SelectPageUp, list),
-        KeyBinding::new("pagedown", SelectPageDown, list),
-        KeyBinding::new("home", SelectFirst, list),
-        KeyBinding::new("end", SelectLast, list),
-        KeyBinding::new("shift-up", ExtendPrev, list),
-        KeyBinding::new("shift-down", ExtendNext, list),
-        KeyBinding::new("shift-left", ExtendLeft, list),
-        KeyBinding::new("shift-right", ExtendRight, list),
-        KeyBinding::new("shift-pageup", ExtendPageUp, list),
-        KeyBinding::new("shift-pagedown", ExtendPageDown, list),
-        KeyBinding::new("shift-home", ExtendFirst, list),
-        KeyBinding::new("shift-end", ExtendLast, list),
-        // Ctrl+PageUp and Ctrl+PageDown stay the tab switch.
-        KeyBinding::new("ctrl-up", CursorPrev, list),
-        KeyBinding::new("ctrl-down", CursorNext, list),
-        KeyBinding::new("ctrl-left", CursorLeft, list),
-        KeyBinding::new("ctrl-right", CursorRight, list),
-        KeyBinding::new("ctrl-home", CursorFirst, list),
-        KeyBinding::new("ctrl-end", CursorLast, list),
         KeyBinding::new("ctrl-a", SelectAll, list),
-        KeyBinding::new("ctrl-space", ToggleCursor, list),
-        // Where Ctrl+Space turns the Chinese input method on and off (#944).
-        KeyBinding::new("ctrl-alt-space", ToggleCursor, list),
         KeyBinding::new("space", SpacePreview, list),
         KeyBinding::new("shift-space", SpacePreview, list),
         KeyBinding::new("escape", Escape, list),
@@ -348,16 +345,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-alt-enter", ShowProperties, list),
         KeyBinding::new("shift-enter", OpenLocation, list),
         KeyBinding::new("backspace", GoUp, list),
-        // Grid view: move one cell left or right (no-op in details view).
-        // Details view with the folder tree on: expand/collapse.
-        KeyBinding::new("left", MoveLeft, list),
-        KeyBinding::new("right", MoveRight, list),
-        // Dual pane: Alt+C copies and Alt+M moves to the other side (as in OneCommander). Tab and
-        // Shift+Tab reach the other pane as the next and previous stop (`workspace.rs`), so
-        // there is no separate key to switch (`FocusOtherPane` stays as a command).
-        // Total Commander's F5/F6 are avoided on purpose: F5 is refresh on Windows, and a slip
-        // would copy files.
-        // Without a split these keys fall through to other handlers.
+        // Dual pane: Alt+C copies and Alt+M moves to the other side (as in OneCommander).
         KeyBinding::new("alt-c", CopyToPeer, list),
         KeyBinding::new("alt-m", MoveToPeer, list),
         // Only while Quick Look is open; otherwise they pass on.
@@ -1232,7 +1220,7 @@ pub(crate) struct Explorer {
     /// The path bar: its text box, folder menus and autocomplete (`path_bar.rs` keeps it).
     path_bar: path_bar::PathBar,
     /// Marquee selection in progress.
-    marquee: Option<marquee::Marquee>,
+    marquee: Option<Marquee<usize>>,
     list_bounds: marquee::ListBounds,
     /// Where the pane row's folded Sort went (#474).
     pub(crate) row_fold: RowFold,
@@ -1263,9 +1251,8 @@ pub(crate) struct Explorer {
     similar: similar::Similar,
     /// The "this PC" query against the index (`scope.rs` keeps it).
     pc_query: scope::PcQuery,
-    typeahead: TypeAhead,
-    /// An input method composing in the list, for the type-ahead (`list_ime.rs` keeps it).
-    list_ime: list_ime::ListIme,
+    /// The name being typed in the list (`typing.rs` keeps it).
+    typing: ListTyping,
     pub(crate) view_mode: ViewMode,
     /// The Icons view's icon size and its zoom (`icons.rs` keeps them); the photo wall's picture
     /// size too.
@@ -1525,9 +1512,8 @@ struct Press {
     /// renames once the double-click time has passed, like Explorer.
     rename: Option<Arc<str>>,
     rename_wait: Option<Task<()>>,
-    /// Single-click mode, point to select: the item the pointer rests on (row, name) and the
-    /// timer that selects it when the system hover time has passed (#46).
-    hover_pick: Option<(usize, Arc<str>, Task<()>)>,
+    /// Single-click mode, point to select: the item the pointer rests on (#46).
+    hover_pick: HoverPick,
 }
 
 impl Press {
@@ -1653,12 +1639,7 @@ impl Explorer {
 
         let list_focus = cx.focus_handle();
         window.focus(&list_focus, cx);
-        // A composition in the list ends with its keyboard (a click elsewhere).
-        subscriptions.push(cx.on_blur(&list_focus, window, |this, _window, cx| {
-            if this.list_ime.clear() {
-                cx.notify();
-            }
-        }));
+        subscriptions.push(cx.on_blur(&list_focus, window, Self::keyboard_left));
         let grid_bench = bench
             .as_ref()
             .is_some_and(|b| b.mode() == crate::bench::BenchMode::ScrollGrid);
@@ -1721,8 +1702,7 @@ impl Explorer {
             search_pick: search_select::SearchPick::default(),
             similar: similar::Similar::new(),
             pc_query: scope::PcQuery::new(),
-            typeahead: TypeAhead::default(),
-            list_ime: list_ime::ListIme::default(),
+            typing: ListTyping::default(),
             // The grid scroll benchmark starts in large icons.
             view_mode: if grid_bench {
                 ViewMode::Icons
@@ -2069,18 +2049,6 @@ impl Explorer {
             || (!self.display.network_thumbnails
                 && self.media.update(cx, |m, _| m.known_remote(dir)))
     }
-}
-
-#[derive(Clone, Copy)]
-enum Step {
-    Prev,
-    Next,
-    Left,
-    Right,
-    PageUp,
-    PageDown,
-    First,
-    Last,
 }
 
 impl Focusable for Explorer {

@@ -42,7 +42,7 @@ impl Explorer {
         }
         window.focus(&self.list_focus, cx);
         // This press decides what the menu is for; a pending point-to-select must not (#935).
-        self.press.hover_pick = None;
+        self.press.hover_pick.clear();
         if self.search.mode {
             self.search_right_press(ix);
         } else if let Some(view) = self.view()
@@ -71,7 +71,7 @@ impl Explorer {
         if self.renaming.is_some() || self.model.is_none() {
             return;
         }
-        self.press.hover_pick = None;
+        self.press.hover_pick.clear();
         if !self.search.mode {
             self.selection.clear();
             self.drop_level_pick();

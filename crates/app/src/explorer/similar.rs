@@ -24,7 +24,7 @@ use gpui::{
     Window, div, prelude::*, px, svg,
 };
 
-use super::{Explorer, Step};
+use super::{Explorer, Landing, Lines, Step};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
@@ -68,17 +68,6 @@ pub(crate) const fn row_of_hit(ix: usize, at: Option<usize>) -> usize {
         Some(at) if ix >= at => ix + 1,
         _ => ix,
     }
-}
-
-/// What a cursor key does with the selection when it lands on a hit.
-#[derive(Clone, Copy)]
-enum Landing {
-    /// Selects only the hit.
-    Select,
-    /// Shift: extends the selection to the hit.
-    Extend,
-    /// Ctrl: leaves the selection as it is.
-    Cursor,
 }
 
 /// "Similar results"' own state: the query text it was opened for, the text nothing matched as
@@ -247,22 +236,17 @@ impl Explorer {
         let Some((at, SimilarRow::Closed | SimilarRow::Open)) = self.similar_row() else {
             return false;
         };
-        let last = self.search_row_count().saturating_sub(1);
         let current = if self.similar_focused() {
             Some(at)
         } else {
             self.search.cursor.map(|ix| row_of_hit(ix, Some(at)))
         };
-        let page = self.page_rows(window);
-        let to = match step {
-            Step::Prev => current.map_or(0, |r| r.saturating_sub(1)),
-            Step::Next => current.map_or(0, |r| (r + 1).min(last)),
-            Step::PageUp => current.map_or(0, |r| r.saturating_sub(page)),
-            Step::PageDown => current.map_or(0, |r| (r + page).min(last)),
-            Step::First => 0,
-            Step::Last | Step::Left | Step::Right => last,
+        let rows = Lines {
+            len: self.search_row_count(),
+            across: 1,
+            page: self.page_rows(window),
         };
-        match hit_at_row(to, Some(at)) {
+        match hit_at_row(rows.target(current, step), Some(at)) {
             None => self.focus_similar_row(at, cx),
             Some(ix) => match landing {
                 Landing::Extend => self.extend_index(ix, cx),
