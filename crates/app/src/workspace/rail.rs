@@ -1,7 +1,7 @@
 //! The collapsed sidebar (#91, #122): a narrow column of icons, toggled with Ctrl+B or the button at
 //! its top. Home, the quick access folders, the pinned folders, the Recycle Bin and the Shelf, the
-//! drives (as their letters), the vertical tabs and Settings stay one click away, with their names
-//! on hover.
+//! drives (as their letters), the network places (with the start of their names), the vertical tabs
+//! and Settings stay one click away, with their names on hover.
 //!
 //! Resting the pointer at the window's left edge, beside the column's buttons, opens the full
 //! sidebar over the content until the pointer leaves it, like a browser's collapsed vertical tabs
@@ -106,7 +106,10 @@ fn rail_button(
         .a11y_button(label.to_owned())
         .aria_selected(selected)
         .relative()
-        .size(px(BUTTON))
+        .w(px(BUTTON))
+        // Taller for an icon with letters under it, in a larger interface or with larger text.
+        .min_h(px(BUTTON))
+        .py(theme::s_2())
         .flex_none()
         .flex()
         .items_center()
@@ -717,8 +720,8 @@ impl Sidebar {
         // shows them (`strip_own_row`), so the rail does not list them again.
         let runs = super::sidebar::SectionRuns::of(true, cx);
         let home_hidden = super::sidebar::section_hidden(SidebarSection::Home, cx);
-        let places = self.rail_places(&runs.above, home_open, cx);
-        let below = self.rail_places(&runs.below, home_open, cx);
+        let places = self.rail_places(&runs.above, home_open, false, cx);
+        let below = self.rail_places(&runs.below, home_open, true, cx);
         let menu = vec![(
             if peek {
                 t!("sidebar.peek_off")
@@ -801,15 +804,25 @@ impl Sidebar {
 
     /// The buttons of `sections`, in their order: Home where it was moved among them, the
     /// favorites (the tiles, then the list with the Recycle Bin and the Shelf), the drives for This
-    /// PC; Network and the tabs have none here.
+    /// PC and the places of Network (#2884). The tabs aren't among them. `ruled`: there is a line
+    /// right above them already.
     fn rail_places(
         &self,
         sections: &[crate::layout::Item],
         home_open: bool,
+        ruled: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         use crate::layout::Item;
         let mut places: Vec<AnyElement> = Vec::new();
+        // A section set apart from what is above it by a line.
+        let part = |places: &mut Vec<AnyElement>, section: Vec<AnyElement>| {
+            let first_under_line = ruled && places.is_empty();
+            if !section.is_empty() && !first_under_line {
+                places.push(divider());
+            }
+            places.extend(section);
+        };
         for section in sections {
             match section {
                 Item::Home if !super::sidebar::section_hidden(SidebarSection::Home, cx) => {
@@ -838,11 +851,10 @@ impl Sidebar {
                     places.push(self.rail_shelf(cx));
                 }
                 Item::ThisPc if !super::sidebar::section_hidden(SidebarSection::ThisPc, cx) => {
-                    let drives = self.rail_drives(cx);
-                    if !drives.is_empty() {
-                        places.push(divider());
-                        places.extend(drives);
-                    }
+                    part(&mut places, self.rail_this_pc(cx));
+                }
+                Item::Network if !super::sidebar::section_hidden(SidebarSection::Network, cx) => {
+                    part(&mut places, self.rail_network(cx));
                 }
                 _ => {}
             }
@@ -1162,34 +1174,70 @@ impl Sidebar {
         .into_any_element()
     }
 
-    /// The drives, local and network, as their letters.
-    fn rail_drives(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let current = self.here(cx);
-        let Some(view) = self.props.view.clone() else {
+    /// The places under This PC: the drives as their letters, and the Linux distributions, phones
+    /// and cloud folders as their icons. The mapped drives too while Network is hidden.
+    fn rail_this_pc(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mapped = super::sidebar::section_hidden(SidebarSection::Network, cx);
+        // The places the full sidebar lists there (a Linux distribution, a phone, a cloud folder as
+        // well as the drives, #2270), except the user folder, which the folders above have.
+        let listed = self.rail_places_of(cx, |kind| {
+            super::sidebar::in_this_pc(kind, mapped) && !matches!(kind, PlaceKind::Folder(_))
+        });
+        self.draw_rail_places("rail-drive", listed, false, cx)
+    }
+
+    /// The places under Network (#2884), all that the full sidebar lists there: the mapped drives as
+    /// their letters, then the shares and the saved locations, which share an icon and so have the
+    /// start of their names under it.
+    fn rail_network(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut listed = self.rail_places_of(cx, super::sidebar::in_network_section);
+        if let Some(view) = &self.props.view {
+            let store = SettingsStore::global(cx).read(cx);
+            let locations = crate::place_names::network_locations(store, &view.read(cx).places);
+            listed.extend(
+                locations
+                    .into_iter()
+                    .map(|(path, label)| (path, label, Icon::NetDrive)),
+            );
+        }
+        self.draw_rail_places("rail-network", listed, true, cx)
+    }
+
+    /// The places of the kinds that `belongs` lists, in the order arranged, with their names and
+    /// icons; not one taken off the sidebar on its own (#670).
+    fn rail_places_of(
+        &self,
+        cx: &mut App,
+        belongs: impl Fn(PlaceKind) -> bool,
+    ) -> Vec<(PathBuf, String, Icon)> {
+        let Some(view) = &self.props.view else {
             return Vec::new();
         };
-        // Named first, with the places and the names borrowed rather than copied on every frame:
-        // drawing the buttons needs `cx` to itself.
-        let drives: Vec<(PathBuf, String, PlaceKind)> = {
-            let settings = &SettingsStore::global(cx).read(cx).settings;
-            let names = &settings.place_names;
-            view.read(cx)
-                .places
-                .iter()
-                // Not one taken off the sidebar on its own (#670).
-                .filter(|p| {
-                    matches!(p.kind, PlaceKind::Drive { .. }) && !settings.is_place_hidden(&p.path)
-                })
-                .map(|place| {
-                    let label = crate::place_names::place_label(names, place);
-                    (place.path.clone(), label, place.kind)
-                })
-                .collect()
-        };
-        drives
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        crate::layout::places::arranged(&view.read(cx).places, settings)
+            .into_iter()
+            .filter(|p| belongs(p.kind) && !settings.is_place_hidden(&p.path))
+            .map(|place| {
+                let label = crate::place_names::place_label(&settings.place_names, place);
+                (place.path.clone(), label, place_icon(place.kind))
+            })
+            .collect()
+    }
+
+    /// The buttons of `places`: a drive is its letter, what has none its icon, with the start of
+    /// its name under it where they are `named`.
+    fn draw_rail_places(
+        &self,
+        id: &'static str,
+        places: Vec<(PathBuf, String, Icon)>,
+        named: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let current = self.here(cx);
+        places
             .into_iter()
             .enumerate()
-            .map(|(ix, (path, label, kind))| {
+            .map(|(ix, (path, label, icon))| {
                 let here = current.as_deref() == Some(path.as_path());
                 // A mapped drive that isn't connected is dimmed, and its name says so (#1972).
                 let state = crate::drive_looks::state_text(&path);
@@ -1200,28 +1248,49 @@ impl Sidebar {
                 } else {
                     theme::text_muted()
                 };
+                let short = named.then(|| crate::place_names::short_name(&label));
                 let label = crate::a11y::item_label(&label, state.as_slice());
                 // A drive is its letter; what has none (a network place, #2548) is its icon.
                 let letter = crate::place_names::drive_letter(&path);
-                let glyph = match letter {
-                    Some(letter) => div()
+                let text = |text: String| {
+                    div()
                         .text_size(theme::fs_12())
+                        .line_height(gpui::relative(theme::LH_TIGHT))
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(color)
-                        .child(format!("{letter}:"))
+                        .whitespace_nowrap()
+                        .child(text)
+                };
+                let glyph = match letter {
+                    Some(letter) => text(format!("{letter}:")).into_any_element(),
+                    None => div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(crate::assets::place_visual(
+                            &path,
+                            icon,
+                            theme::icon(),
+                            color,
+                        ))
+                        .children(short.clone().map(text))
                         .into_any_element(),
-                    None => crate::assets::tinted(place_icon(kind), theme::icon(), color),
                 };
                 // Named by what it shows, for the tests.
                 let glyph = div()
                     .flex_none()
                     .debug_selector({
                         let label = label.clone();
-                        move || format!("rail-drive-icon {label} {letter:?}")
+                        let short = short.filter(|_| letter.is_none()).unwrap_or_default();
+                        move || {
+                            format!("rail-drive-icon {label} {letter:?} {short}")
+                                .trim_end()
+                                .to_owned()
+                        }
                     })
                     .child(glyph)
                     .into_any_element();
-                self.rail_folder(("rail-drive", ix), glyph, &label, path, (here, false), cx)
+                self.rail_folder((id, ix), glyph, &label, path, (here, false), cx)
             })
             .collect()
     }

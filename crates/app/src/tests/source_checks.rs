@@ -2711,6 +2711,7 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         1,
         "a server's connection stands in for a drive; an archive has its file's drive",
     ),
+    ("app/place_names.rs", 1, "the name of a saved server"),
     (
         "app/remote_shell.rs",
         1,
@@ -2736,11 +2737,6 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         "app/workspace/sidebar/menu.rs",
         2,
         "what can't be done on a phone or at a server's top; both ask in_archive as well",
-    ),
-    (
-        "app/workspace/sidebar/tree.rs",
-        1,
-        "the name of a saved server",
     ),
     (
         "core/remote.rs",
