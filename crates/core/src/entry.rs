@@ -24,6 +24,10 @@ pub struct Entry {
     /// Unix `st_mode`, file type bits included, so a file whose permissions are all off still has
     /// one; 0 where there is none (Windows, search results, archives).
     pub mode: u32,
+    /// The listing says less is stored for the file than its size, which its attributes may not
+    /// tell: Windows hides that it compressed one itself (`compact /exe`). False where the
+    /// listing doesn't say.
+    pub packed: bool,
     /// Windows' sort key for the name, made when first needed ([`Self::collation`]). Whatever
     /// builds an entry under another name starts this afresh.
     pub(crate) collation: OnceLock<Arc<[u8]>>,
@@ -165,6 +169,7 @@ impl Entry {
             created: None,
             attributes,
             mode: 0,
+            packed: false,
             collation: OnceLock::new(),
             shown: None,
         }
@@ -205,6 +210,7 @@ impl Entry {
     pub fn renamed(&self, name: &str) -> Self {
         Self {
             created: self.created,
+            packed: self.packed,
             ..Self::new(name, self.kind, self.size, self.modified, self.attributes)
         }
     }
