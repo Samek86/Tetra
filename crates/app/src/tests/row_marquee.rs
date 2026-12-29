@@ -202,7 +202,9 @@ fn a_marquee_held_past_the_edge_keeps_scrolling(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let state = |cx: &mut VisualTestContext| {
-        view.update(cx, |v, _| (selected_names(v).len(), v.list_scroll_for_test().y))
+        view.update(cx, |v, _| {
+            (selected_names(v).len(), v.list_scroll_for_test().y)
+        })
     };
     let pass = |cx: &mut VisualTestContext| {
         for _ in 0..5 {

@@ -752,7 +752,6 @@ impl<'a> FontCache<'a> {
     }
 }
 
-
 // ───────────────────────── Test fixtures ─────────────────────────
 
 /// Builds small PDFs for tests (no binary fixtures in the repository).
@@ -1214,5 +1213,4 @@ mod tests {
         let later = cache.get(&doc, &font).unwrap();
         assert!(!Rc::ptr_eq(&first, &later), "gone after a page without it");
     }
-
 }
