@@ -1110,7 +1110,13 @@ pub(super) static ROWS: &[Row] = &[
         "settings.sidebar_peek",
         tabs_sidebar::sidebar_peek,
     )
-    .holds(on_off!(sidebar_peek)),
+    .words(&["hover", "edge"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.peek_at() != d.peek_at(),
+        copy: |to, from| to.set_peek_at(from.peek_at()),
+        words: |s| label_of(&tabs_sidebar::sidebar_peek_options(), &s.peek_at()),
+        report: |s| Some(said(s.peek_at())),
+    })),
     Row::new(
         (P::SidebarHome, G::Sidebar, 20),
         "sidebar-follow",

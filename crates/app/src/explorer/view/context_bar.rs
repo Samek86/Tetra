@@ -404,6 +404,9 @@ impl Explorer {
                     parts.push(tn!("info.unreadable", r.errors as usize).into_owned());
                 }
                 parts.extend(unread_info(r.unread));
+                if let Some(missing) = super::super::search::missing_info(r.missing) {
+                    parts.push(missing);
+                }
             }
             return parts;
         }

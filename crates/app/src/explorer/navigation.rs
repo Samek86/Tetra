@@ -274,9 +274,12 @@ impl Explorer {
         cx.spawn(async move |this, cx| {
             let media = rx.recv_async().await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
-                let target = this.pending.as_ref().map(|p| p.path.as_path());
-                let here = target.or_else(|| this.current_path()) == Some(root.as_path());
-                let blank = here && media == crate::shell::DiscMedia::Blank;
+                // An answer about a drive left meanwhile says nothing of the one shown now, and
+                // the drive's page counts as showing it: listing the disc may have failed first.
+                if this.display_path() != Some(root.as_path()) {
+                    return;
+                }
+                let blank = media == crate::shell::DiscMedia::Blank;
                 if this.blank_disc.is_some() != blank {
                     this.blank_disc = blank.then_some(root);
                     cx.notify();
@@ -286,13 +289,17 @@ impl Explorer {
         .detach();
     }
 
-    /// Open the blank disc's drive in File Explorer, which burns through its own staging area. The
+    /// [`Self::disc_in_file_explorer`] for the blank disc shown.
+    pub(crate) fn burn_in_file_explorer(&self) {
+        if let Some(root) = self.blank_disc.clone() {
+            self.disc_in_file_explorer(root);
+        }
+    }
+
+    /// Open the disc drive `root` in File Explorer, which burns through its own staging area. The
     /// drive stays with File Explorer while it burns: the windows it opens on it on the way aren't
     /// taken back (#470).
-    pub(crate) fn burn_in_file_explorer(&self) {
-        let Some(root) = self.blank_disc.clone() else {
-            return;
-        };
+    pub(super) fn disc_in_file_explorer(&self, root: PathBuf) {
         let shell = Arc::clone(&self.services.shell);
         spawn_thread("burn-in-explorer", move || {
             shell.hand_drive_to_explorer(&root);
@@ -309,7 +316,9 @@ impl Explorer {
         };
         let shown = self.error.take();
         match action {
-            ErrorAction::Retry(path) | ErrorAction::BrokenDrive(path) => self.retry(path, cx),
+            ErrorAction::Retry(path)
+            | ErrorAction::BrokenDrive(path)
+            | ErrorAction::UnlistedDisc(path) => self.retry(path, cx),
             ErrorAction::RetryOp(op) => self.retry_op(*op, cx),
             ErrorAction::OpenDefault(path) => self.open_file_default(path, cx),
             ErrorAction::ArchivePassword(path) => self.give_password(path),
@@ -480,25 +489,32 @@ impl Explorer {
 
     /// Reads the network drives' free space for their usage bars (#939, #863), on a background
     /// thread that waits at most [`crate::net_space::WAIT`] for them: a server that doesn't
-    /// answer leaves its drive without a bar and holds up nothing else.
+    /// answer leaves its drive without a bar and holds up nothing else. Whether each is within
+    /// reach shows by the same question, whenever its answer comes (#3029).
     pub(crate) fn refresh_network_space(&self) {
         let roots = crate::net_space::network_drives(&self.places);
         if roots.is_empty() {
             return;
         }
         let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        let reached = tx.clone();
         let read: crate::net_space::ReadSpace = Arc::new(move |root: &std::path::Path| {
             // It has none to tell until it is connected, and the list is read again then.
             if shell.is_drive_unconnected(root) {
                 return None;
             }
-            shell
+            let space = shell
                 .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
                 .into_iter()
                 .next()
-                .map(|(_, space)| space)
+                .map(|(_, space)| space);
+            let _ = reached.send(AppEvent::DriveReached {
+                root: root.to_path_buf(),
+                reached: space.is_some() || !shell.is_connection_lost(root),
+            });
+            space
         });
-        let tx = self.events_tx.clone();
         spawn_thread("net-space-wait", move || {
             let spaces = crate::net_space::read_all(&roots, &read, crate::net_space::WAIT);
             if !spaces.is_empty() {
@@ -525,7 +541,9 @@ impl Explorer {
                 changed |= crate::locked_drives::set(&root, locked);
             }
             for root in mapped {
-                let unconnected = shell.is_drive_unconnected(&root);
+                // One found out of reach stays so until it answers or its connection is back.
+                let unconnected = shell.is_drive_unconnected(&root)
+                    || crate::drive_looks::is_unconnected(&root) && shell.is_connection_lost(&root);
                 changed |= crate::drive_looks::set(&root, unconnected);
             }
             if changed {

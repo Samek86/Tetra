@@ -270,6 +270,13 @@ fn shell_available() -> bool {
 pub(crate) fn relaunch() -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     let exe = std::env::current_exe().map_err(|err| err.to_string())?;
+    // The shell would ask what to open an tetra.exe.kept with (`installer/tetra.iss`, #3043).
+    if !exe
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
+        return Err("this program has no .exe name now".into());
+    }
     let file: Vec<u16> = exe.as_os_str().encode_wide().collect();
     let dir: Vec<u16> = std::env::current_dir().map_or_else(
         |_| Vec::new(),

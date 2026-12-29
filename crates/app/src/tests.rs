@@ -463,6 +463,10 @@ struct FakeShell {
     dragged_out_offers: Mutex<Vec<crate::shell::DragOffers>>,
     /// Network connect requests sent by Arke's dialog.
     net_connects: Mutex<Vec<crate::shell::NetConnect>>,
+    /// The shares `add_network_location` was asked for (#1291).
+    network_locations: Mutex<Vec<PathBuf>>,
+    /// The system's network locations: the folder of each and where it leads (#3074).
+    pub(crate) location_folders: Mutex<Vec<(PathBuf, PathBuf)>>,
     /// Network drives that were disconnected.
     net_disconnects: Mutex<Vec<PathBuf>>,
     /// Item the drag-out image was built for, and the item count.
@@ -584,11 +588,22 @@ struct FakeShell {
     native_properties: Mutex<Vec<Vec<PathBuf>>>,
     /// Drives holding a blank disc.
     blank_discs: Mutex<Vec<PathBuf>>,
+    /// While set, the question asked as a drive is opened (`probe_disc`) waits for a message on it.
+    pub(crate) disc_gate: Mutex<Option<flume::Receiver<()>>>,
+    /// Disc drives whose default command runs a program, as an `autorun.inf` makes it
+    /// (`run_disc_default`, #2316).
+    autorun_discs: Mutex<Vec<PathBuf>>,
+    /// The disc drives whose program was run, in order.
+    discs_run: Mutex<Vec<PathBuf>>,
+    /// Other disc drives, holding a disc that is opened as a folder.
+    pub(crate) optical_drives: Mutex<Vec<PathBuf>>,
     /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked
     /// and unlocks it.
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
     /// Mapped drives that are remembered but not connected (#1972).
     pub(crate) unconnected_drives: Mutex<Vec<PathBuf>>,
+    /// Mapped drives whose connection the system has down as lost (#3029).
+    pub(crate) lost_connections: Mutex<Vec<PathBuf>>,
     /// The drives `unlock_drive` was asked for.
     pub(crate) unlocks_asked: Mutex<Vec<PathBuf>>,
     /// Drives that can't be read, and why (#1516).
@@ -1233,6 +1248,22 @@ impl Shell for FakeShell {
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.net_disconnects.lock().push(drive.to_path_buf());
         Ok(())
+    }
+
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.network_locations.lock().push(share.to_path_buf());
+        Ok(())
+    }
+
+    fn network_locations_to(&self, target: &Path) -> Vec<PathBuf> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.location_folders
+            .lock()
+            .iter()
+            .filter(|(_, to)| to == target)
+            .map(|(folder, _)| folder.clone())
+            .collect()
     }
 
     fn drag_out(
@@ -2058,6 +2089,7 @@ impl Shell for FakeShell {
 
     fn is_optical(&self, root: &Path) -> bool {
         self.blank_discs.lock().iter().any(|d| d == root)
+            || self.optical_drives.lock().iter().any(|d| d == root)
     }
 
     fn is_drive_locked(&self, root: &Path) -> bool {
@@ -2068,6 +2100,11 @@ impl Shell for FakeShell {
     fn is_drive_unconnected(&self, root: &Path) -> bool {
         assert!(!arke_core::fs::is_ui_thread());
         self.unconnected_drives.lock().iter().any(|d| d == root)
+    }
+
+    fn is_connection_lost(&self, root: &Path) -> bool {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.lost_connections.lock().iter().any(|d| d == root)
     }
 
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
@@ -2130,6 +2167,12 @@ impl Shell for FakeShell {
 
     fn disc_media(&self, root: &Path) -> crate::shell::DiscMedia {
         assert!(!arke_core::fs::is_ui_thread());
+        let gate = self.disc_gate.lock().clone();
+        if let Some(gate) = gate
+            && std::thread::current().name() == Some("disc-probe")
+        {
+            let _ = gate.recv_timeout(Duration::from_secs(20));
+        }
         if self.blank_discs.lock().iter().any(|d| d == root) {
             crate::shell::DiscMedia::Blank
         } else {

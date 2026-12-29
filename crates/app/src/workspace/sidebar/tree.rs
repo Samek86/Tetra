@@ -24,7 +24,7 @@ use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::drop_policy::Role;
 use crate::explorer::{DropPlace, file_icon, kind_icon, path_icon};
 use crate::folder_icon::folder_icon;
-use crate::place_names::share_label;
+use crate::place_names::{remote_label, share_label};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::theme;
@@ -1170,7 +1170,6 @@ impl Sidebar {
                 None,
                 current,
                 false,
-                false,
                 out,
                 cx,
             );
@@ -1332,7 +1331,7 @@ fn list_subfolders(
 
 /// The places listed under This PC. Network drives go under Network, unless Network is hidden
 /// (`mapped`): then they stay in reach under This PC, as File Explorer lists them (#387).
-const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
+pub(in crate::workspace) const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
     match kind {
         PlaceKind::Drive { remote: true, .. } => mapped,
         _ => matches!(
@@ -1344,6 +1343,18 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
                 | PlaceKind::Phone
         ),
     }
+}
+
+/// The places listed under Network, before the shares and saved locations
+/// (`place_names::network_locations`): the mapped drives. In both sidebars, as [`in_this_pc`].
+pub(in crate::workspace) const fn in_network_section(kind: PlaceKind) -> bool {
+    matches!(kind, PlaceKind::Drive { remote: true, .. })
+}
+
+/// How many places the tree can follow into: This PC's, and the mapped drives wherever they are
+/// listed (under Network too, #1830), so the tree follows again once they have loaded.
+fn this_pc_count(places: &[Place]) -> usize {
+    places.iter().filter(|p| can_follow_into(p)).count()
 }
 
 /// Whether the place at `path` was taken off the sidebar on its own (#670).
@@ -1507,22 +1518,6 @@ fn follow_chain(
         dir.push(name);
     }
     (chain, network)
-}
-
-/// Sidebar label of a saved remote location: the folder and its server, or just the server.
-fn remote_label(url: &Path) -> String {
-    let Some(url) = arke_core::remote::RemoteUrl::from_path(url) else {
-        return url.display().to_string();
-    };
-    match url.name() {
-        Some(name) => t!(
-            "sidebar.share_label",
-            share = name,
-            server = url.host_port()
-        )
-        .into_owned(),
-        None => url.host_port(),
-    }
 }
 
 /// What a place that can be renamed is called without a custom name: a mapped drive (its name

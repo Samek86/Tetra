@@ -63,7 +63,7 @@ pub(super) use sections::{section_hidden, section_menu};
 pub(super) use submenu::{OpenPlaceMenu, SubMenu};
 pub(super) use tabs::{tab_layout_button, tab_search_button};
 pub(super) use tiles::TILE_LIFT;
-pub(super) use tree::place_default_name;
+pub(super) use tree::{in_network_section, in_this_pc, place_default_name};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SidebarAction {

@@ -132,8 +132,9 @@ impl Explorer {
     /// The buttons of the page of a folder that can't be opened, in the order drawn; none while
     /// it isn't shown.
     fn failed_buttons(&self) -> Vec<FocusHandle> {
-        // A search across the PC shows over it.
-        let Some(failed) = self.failed.as_ref().filter(|_| !self.search.mode) else {
+        // A search across the PC shows over it, and so does the note for a blank disc.
+        let covered = self.search.mode || self.blank_disc.is_some();
+        let Some(failed) = self.failed.as_ref().filter(|_| !covered) else {
             return Vec::new();
         };
         let [action, up, edit, retry] = &self.failed_keys;
@@ -142,8 +143,11 @@ impl Explorer {
             return vec![action.clone(), retry.clone()];
         }
         let mut out = vec![action.clone()];
-        // Format, beside Try again (#1516).
-        if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) {
+        // Format (#1516) or File Explorer, beside Try again.
+        if matches!(
+            self.error_action,
+            Some(ErrorAction::BrokenDrive(_) | ErrorAction::UnlistedDisc(_))
+        ) {
             out.push(retry.clone());
         }
         if arke_core::path::parent(&failed.path).is_some() {
@@ -154,10 +158,16 @@ impl Explorer {
     }
 
     /// What that page's button `ix` does (0 Retry, Sign in or Get access, 1 Up, 2 Edit path, 3
-    /// Retry beside Get access, or Format beside Try again), clicked or pressed from the keyboard.
+    /// Retry beside Get access, or Format or File Explorer beside Try again), clicked or pressed
+    /// from the keyboard.
     fn press_failed(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         match ix {
             0 if self.error_action.is_some() => self.run_error_action(window, cx),
+            3 if matches!(self.error_action, Some(ErrorAction::UnlistedDisc(_))) => {
+                if let Some(ErrorAction::UnlistedDisc(root)) = self.error_action.clone() {
+                    self.disc_in_file_explorer(root);
+                }
+            }
             3 if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) => {
                 if let Some(ErrorAction::BrokenDrive(root)) = self.error_action.clone() {
                     // Windows' own dialog, as the drive's menu has it; the drive is tried again
@@ -1399,18 +1409,6 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// Format, beside Try again, on the page of a drive that can't be read (#1516).
-    fn format_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        outline_button(
-            "failed-format",
-            Some(&self.failed_keys[3]),
-            t!("menu.format_drive"),
-            cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
-            cx,
-        )
-        .into_any_element()
-    }
-
     /// The page of a folder the user may get into (#1085), as File Explorer asks: not an error
     /// but a permission to ask for. A lock on a tile, what is needed, what Continue does, and
     /// two buttons: Continue (with the UAC shield; greyed out while the system's prompt is up)
@@ -1512,8 +1510,26 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut others: Vec<AnyElement> = Vec::new();
-        if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) {
-            others.push(self.format_button(cx));
+        // Beside Try again, on the page of a drive that can't be read: Format (#1516), or for a disc
+        // File Explorer.
+        let beside = match &self.error_action {
+            Some(ErrorAction::BrokenDrive(_)) => Some(("failed-format", t!("menu.format_drive"))),
+            Some(ErrorAction::UnlistedDisc(_)) => {
+                Some(("failed-disc", t!("menu.open_in_explorer")))
+            }
+            _ => None,
+        };
+        if let Some((id, label)) = beside {
+            others.push(
+                outline_button(
+                    id,
+                    Some(&self.failed_keys[3]),
+                    label,
+                    cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
+                    cx,
+                )
+                .into_any_element(),
+            );
         }
         if has_parent {
             others.push(
@@ -1796,7 +1812,8 @@ impl Explorer {
                     )
                 }
                 Some(r) if r.hits.is_empty() && !r.searching => {
-                    self.no_match_state(t!("list.no_match").into_owned(), None, cx)
+                    let missing = super::super::search::missing_info(r.missing);
+                    self.no_match_state(t!("list.no_match").into_owned(), missing, cx)
                 }
                 Some(_) => {
                     let items = self.search_row_count();

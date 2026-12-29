@@ -437,6 +437,8 @@ pub(crate) enum ErrorAction {
     Unlock(PathBuf),
     /// A drive that can't be read (#1516): try it again, or Format it through Windows' dialog.
     BrokenDrive(PathBuf),
+    /// A disc that can't be listed: try it again, or open it in File Explorer, which burns.
+    UnlistedDisc(PathBuf),
     /// "Get access permanently" to this folder, whose permissions refuse the user, as File
     /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
     /// prompt is up and the permissions change.
@@ -457,9 +459,21 @@ pub(crate) struct Services {
 pub(crate) enum AppEvent {
     Io(IoEvent),
     Search(SearchResults),
+    /// Everything with the tags asked for, wherever it is, checked against the disk
+    /// (`search.rs` `show_tagged`); `serial` and `query` drop a stale answer.
+    TaggedListed {
+        serial: u64,
+        query: String,
+        results: SearchResults,
+    },
     Places(Vec<Place>),
     /// Refreshed disk capacity: (root, (free, total)).
     DiskSpace(Vec<(PathBuf, (u64, u64))>),
+    /// Whether the mapped drive `root`, asked for its space, is within reach (#3029).
+    DriveReached {
+        root: PathBuf,
+        reached: bool,
+    },
     /// The drive that failed to open is a locked BitLocker drive (#623).
     DriveLocked(PathBuf),
     /// The drive that failed to open is not locked: the folder the pane stayed on is listed again.
@@ -471,6 +485,11 @@ pub(crate) enum AppEvent {
     },
     /// A drive was found locked, or not any more: the icons are drawn again.
     LockedDrivesChanged,
+    /// The drive that failed to open holds discs, and whether the one in it is blank.
+    DiscUnlisted {
+        root: PathBuf,
+        blank: bool,
+    },
     /// The locked drive can be listed now: it is opened, if it is still what failed.
     DriveUnlocked(PathBuf),
     /// How the folder that failed to list stands: refused by its permissions, and whether

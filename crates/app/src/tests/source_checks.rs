@@ -2609,8 +2609,12 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         "app/workspace/whats_new_page.rs whats_new_for_test",
         REACHES,
     ),
-    // Stands in for a server that keeps no extended attributes (#2228).
-    ("platform/windows/fast_copy.rs refuse_eas_for_test", SETS_UP),
+    // Stands in for a server that keeps no extended attributes (#2228), and for a drive whose
+    // folders no other can be made like.
+    (
+        "platform/windows/fast_copy.rs refuse_extras_for_test",
+        SETS_UP,
+    ),
     // Stands in for security software that refuses Arke's own copy of a file.
     ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),
     // Stands in for a drive that refuses copy flags (Remote Desktop's redirected drives, #1804),
@@ -2731,6 +2735,7 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         1,
         "a server's connection stands in for a drive; an archive has its file's drive",
     ),
+    ("app/place_names.rs", 1, "the name of a saved server"),
     (
         "app/remote_shell.rs",
         1,
@@ -2756,11 +2761,6 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         "app/workspace/sidebar/menu.rs",
         2,
         "what can't be done on a phone or at a server's top; both ask in_archive as well",
-    ),
-    (
-        "app/workspace/sidebar/tree.rs",
-        1,
-        "the name of a saved server",
     ),
     (
         "core/remote.rs",
@@ -2862,6 +2862,15 @@ const HANDED_ON_UNASKED: &[(&str, &str)] = &[
         "a drive's root, as the system named it",
     ),
     ("net_disconnect", "a mapped drive the system listed"),
+    (
+        "add_network_location",
+        "a share the user typed into the network dialog: a \\\\server\\share path, never a remote \
+         one",
+    ),
+    (
+        "network_locations_to",
+        "only compared with where the system's own network locations lead",
+    ),
     (
         "opens_as_folder",
         "by the type in its name: the system sees no path",

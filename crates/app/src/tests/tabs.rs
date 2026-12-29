@@ -2356,12 +2356,13 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bookmark-pc").is_some());
 }
 
-/// #122: resting the pointer at the window's left edge, beside the collapsed column's buttons,
-/// opens the full sidebar over the content; it closes once the pointer moves past it, and a pass
-/// straight across opens nothing. Resting on the buttons themselves opens nothing (#1154). Right
-/// click turns it off.
+/// #122: resting the pointer on the collapsed column opens the full sidebar over the content; it
+/// closes once the pointer moves past it, and a pass straight across opens nothing. Kept to the
+/// window's left edge (#1154), resting on the buttons opens nothing; that isn't what turning it on
+/// gives (#1533).
 #[gpui::test]
-fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut TestAppContext) {
+fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppContext) {
+    use crate::settings::PeekAt;
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
@@ -2379,7 +2380,19 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut Test
     let content = gpui::point(crate::theme::sidebar_full_width() + gpui::px(200.), rail.y);
     let none = gpui::Modifiers::none();
 
-    // Resting on the buttons, on the way to one, opens nothing (#1154).
+    // On, as a settings file from before says it too: anywhere on the column.
+    assert_eq!(settings(cx).peek_at(), PeekAt::Column);
+    cx.simulate_mouse_move(rail, None, none);
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    assert!(peek(cx), "rested on the buttons");
+    cx.simulate_mouse_move(content, None, none);
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert!(!peek(cx));
+
+    // Only at the edge: resting on the buttons, on the way to one, opens nothing (#1154).
+    change(cx, |st| st.set_peek_at(PeekAt::Edge));
     cx.simulate_mouse_move(rail, None, none);
     cx.executor().advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
@@ -2450,8 +2463,11 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut Test
     assert!(!peek(cx));
     assert!(cx.debug_bounds("sidebar-peek").is_none());
 
-    // Off: resting does nothing.
-    change(cx, |st| st.sidebar_peek = false);
+    // Off: resting does nothing. Turned on again from the column's menu, it is where it was.
+    change(cx, |st| st.set_peek_at(PeekAt::Off));
+    let mut again = settings(cx);
+    again.sidebar_peek = true;
+    assert_eq!(again.peek_at(), PeekAt::Edge);
     cx.simulate_mouse_move(edge, None, none);
     cx.executor().advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
@@ -2483,8 +2499,7 @@ fn the_open_collapsed_sidebar_closes_when_the_pointer_leaves_the_window(cx: &mut
         });
     };
 
-    // Rested at the window's edge (#1154).
-    cx.simulate_mouse_move(gpui::point(gpui::px(2.), rail.y), None, none);
+    cx.simulate_mouse_move(rail, None, none);
     cx.executor().advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
     assert!(peek(cx));
@@ -4481,10 +4496,11 @@ fn ctrl_click_opens_pages_in_background_tabs(cx: &mut TestAppContext) {
     }
 }
 
-/// A split pane drops the Type column only when its columns leave Name less than its minimum:
-/// switched on, it shows in panes with room for it, as the setting says, and not in narrow ones.
+/// Where a split pane's columns leave Name less than its minimum, Type goes behind the others, past
+/// the pane's edge (#3010): what is seen without scrolling is what it would be without Type. In
+/// panes with room it is where it was put.
 #[gpui::test]
-fn split_panes_show_the_type_column_when_there_is_room(cx: &mut TestAppContext) {
+fn split_panes_put_the_type_column_last_when_narrow(cx: &mut TestAppContext) {
     use crate::prefs::Col;
     let fs = folders(&[r"C:\a", r"C:\b"]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
@@ -4494,18 +4510,103 @@ fn split_panes_show_the_type_column_when_there_is_room(cx: &mut TestAppContext) 
     split_to(&ws, cx, r"C:\b");
     change(cx, |st| st.show_type = true);
     cx.run_until_parked();
-    // Each pane has its own header; both are as wide, so they show the same columns.
-    let types = |cx: &mut VisualTestContext| {
-        let name = Col::Type.label().into_owned();
-        super::tests_columns::header_read(cx)
-            .iter()
-            .filter(|header| **header == name)
-            .count()
-    };
-    assert_eq!(types(cx), 2, "a wide split pane shows Type");
+    let columns = |cx: &mut VisualTestContext| first.update(cx, |v, _| v.header_columns_for_test());
+    let order =
+        |cx: &mut VisualTestContext| columns(cx).into_iter().map(|c| c.0).collect::<Vec<_>>();
+    let as_put = [Col::Name, Col::Modified, Col::Type, Col::Size];
+    let last = [Col::Name, Col::Modified, Col::Size, Col::Type];
+    assert_eq!(order(cx), as_put, "room for it");
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(900.)));
     cx.run_until_parked();
-    assert_eq!(types(cx), 0, "a narrow one leaves it out");
+    assert_eq!(order(cx), last, "behind the others");
+    let with_type = columns(cx);
+    let switch = |cx: &mut VisualTestContext, shown: bool| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(|s| s.show_type = shown, cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    switch(cx, false);
+    let without = columns(cx);
+    assert_eq!(with_type[..3], without[..], "Type takes no room from them");
+    switch(cx, true);
+    cx.simulate_resize(gpui::size(gpui::px(2400.), gpui::px(900.)));
+    cx.run_until_parked();
+    assert_eq!(order(cx), as_put, "back in its place");
+}
+
+/// With Type behind the others in a narrow split pane (#3010), dragging headers saves what the
+/// user moved and nothing else: Type, not where it was put, neither moves nor is moved beside.
+#[gpui::test]
+fn headers_dragged_with_type_last_save_the_right_order(cx: &mut TestAppContext) {
+    use crate::prefs::Col;
+    use gpui::{Modifiers, MouseButton, point, px, size};
+    let fs = folders(&[r"C:\a", r"C:\b"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+    cx.simulate_resize(size(px(900.), px(900.)));
+    split_to(&ws, cx, r"C:\b");
+    cx.run_until_parked();
+    let order = |cx: &mut VisualTestContext| {
+        first.update(cx, |v, _| {
+            let cells = v.header_columns_for_test();
+            cells.into_iter().map(|c| c.0).collect::<Vec<_>>()
+        })
+    };
+    let at = |cx: &mut VisualTestContext, col: Col| {
+        first.update(cx, |v, _| {
+            let y = v.list_bounds_for_test().top() - crate::theme::h_header() / 2.;
+            let cells = v.header_columns_for_test();
+            let (_, left, width) = cells.into_iter().find(|c| c.0 == col).expect("shown");
+            point(left + width / 2., y)
+        })
+    };
+    // Scrolls the two headers to the middle of the pane first: not all of them fit in it.
+    let drag = |cx: &mut VisualTestContext, moved: Col, target: Col| {
+        let list = first.update(cx, |v, _| v.list_bounds_for_test());
+        let middle = (at(cx, moved).x + at(cx, target).x) / 2.;
+        cx.simulate_event(gpui::ScrollEvent {
+            position: list.center(),
+            delta: gpui::ScrollDelta::Pixels(point(list.center().x - middle, px(0.))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let (from, to) = (at(cx, moved), at(cx, target));
+        for x in [from.x, to.x] {
+            assert!(x > list.left() && x < list.right(), "in view");
+        }
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        let on_the_way = from + (to - from) / 2.;
+        cx.simulate_mouse_move(on_the_way, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
+    let narrow = [Col::Name, Col::Modified, Col::Size, Col::Type];
+    assert_eq!(order(cx), narrow);
+    drag(cx, Col::Type, Col::Size);
+    drag(cx, Col::Size, Col::Type);
+    assert_eq!(order(cx), narrow);
+    let stored = |cx: &mut VisualTestContext| {
+        cx.simulate_resize(size(px(2400.), px(900.)));
+        cx.run_until_parked();
+        let wide = order(cx);
+        cx.simulate_resize(size(px(900.), px(900.)));
+        cx.run_until_parked();
+        wide
+    };
+    let as_put = [Col::Name, Col::Modified, Col::Type, Col::Size];
+    assert_eq!(stored(cx), as_put, "nothing was moved");
+    drag(cx, Col::Size, Col::Modified);
+    assert_eq!(order(cx), [Col::Name, Col::Size, Col::Modified, Col::Type]);
+    assert_eq!(
+        stored(cx),
+        [Col::Name, Col::Size, Col::Modified, Col::Type],
+        "Size went before the date, Type kept its place after it"
+    );
 }
 
 /// Tabs drag with the favorites' reorder (`arke_ui::reorder`): the dragged tab's place stays

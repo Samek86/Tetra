@@ -938,12 +938,14 @@ impl Job {
     }
 
     /// Sends the delta for `changes` in `dir`, if there is one. Stats only the changes the
-    /// notification didn't describe.
-    fn send_delta(&self, dir: &Path, changes: Vec<Change>, show_hidden: bool) {
+    /// notification didn't describe. Returns whether one of those is gone and was named by what
+    /// looks like its short name: only a relist tells which listed item it was ([`gone_unnamed`]).
+    fn send_delta(&self, dir: &Path, changes: Vec<Change>, show_hidden: bool) -> bool {
         let mut delta = Delta {
             upserts: Vec::new(),
             removed: Vec::new(),
         };
+        let mut unnamed = false;
         for change in changes {
             match change {
                 Change::Present(_, entry) if entry.concealed(show_hidden) => {
@@ -957,7 +959,8 @@ impl Job {
                 }
                 Change::Unknown(path) => {
                     if let Some(name) = path.file_name() {
-                        self.stat_into(&dir.join(name), show_hidden, &mut delta);
+                        let there = self.stat_into(&dir.join(name), show_hidden, &mut delta);
+                        unnamed |= !there && gone_unnamed(name);
                     }
                 }
             }
@@ -968,10 +971,12 @@ impl Job {
                 delta,
             });
         }
+        unnamed
     }
 
-    /// Adds what `full` is now to `delta`: the entry, or its removal if gone or hidden.
-    fn stat_into(&self, full: &Path, show_hidden: bool, delta: &mut Delta) {
+    /// Adds what `full` is now to `delta`: the entry, or its removal if gone or hidden. Returns
+    /// whether it is there.
+    fn stat_into(&self, full: &Path, show_hidden: bool, delta: &mut Delta) -> bool {
         let name = full
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
@@ -986,11 +991,22 @@ impl Job {
                     }
                     None => delta.upserts.push(entry),
                 }
+                true
             }
             // Gone, or now hidden: remove from the list.
-            _ => delta.removed.push(name.into()),
+            found => {
+                delta.removed.push(name.into());
+                found.is_ok()
+            }
         }
     }
+}
+
+/// Whether the item a notification says is gone as `name` may be listed under another name: a
+/// program that opens a file by its 8.3 short name and deletes it (file shredders do, #3068) has
+/// it reported as that, and with the file gone nothing says any more which long name it had.
+fn gone_unnamed(name: &std::ffi::OsStr) -> bool {
+    crate::path::short_name_like(&name.to_string_lossy())
 }
 
 /// From this many entries on, how much room a list has matters: it grows as [`make_room`] says and
@@ -2170,6 +2186,78 @@ mod tests {
             shown(&events)
         );
         assert_eq!(fs.stats.load(Ordering::SeqCst), 1);
+        svc.cancel();
+    }
+
+    fn asks_for_relist(events: &Events) -> bool {
+        wait_for(events, Duration::from_secs(2), |e| {
+            matches!(e, IoEvent::NeedsRescan { .. })
+        })
+    }
+
+    /// An item reported gone by its short name, described or not, has the folder listed again;
+    /// one gone by a name that can't be a short one doesn't (#3068).
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn an_item_gone_by_its_short_name_asks_for_a_relist() {
+        let dir = PathBuf::from(r"C:\w");
+        let change = |change: &dyn Fn(PathBuf) -> Change, name: &str| {
+            let fake = FakeFs::new();
+            fake.insert_many(&dir, 2);
+            let fs = Arc::new(Describing {
+                inner: fake,
+                stats: std::sync::atomic::AtomicUsize::new(0),
+                on_change: Mutex::new(None),
+            });
+            let (svc, events) = service(Arc::clone(&fs) as Arc<dyn Fs>);
+            svc.navigate(dir.clone(), opts(true));
+            fs.send(vec![change(dir.join(name))]);
+            (svc, events)
+        };
+        for described in [Change::Removed, Change::Unknown] {
+            let (_svc, events) = change(&described, "ALONGN~1.TXT");
+            assert!(asks_for_relist(&events), "{:?}", events.lock());
+            let (_svc, events) = change(&described, "~$file_000000.txt");
+            let sent = |e: &IoEvent| matches!(e, IoEvent::Delta { .. });
+            assert!(wait_for(&events, Duration::from_secs(2), sent));
+            assert!(
+                !events
+                    .lock()
+                    .iter()
+                    .any(|e| matches!(e, IoEvent::NeedsRescan { .. }))
+            );
+        }
+    }
+
+    /// The real thing: a program overwrites a file, empties it and deletes it, all by its 8.3
+    /// path, as file shredders do (#3068).
+    #[test]
+    #[cfg(windows)]
+    fn a_file_shredded_by_its_short_path_asks_for_a_relist() {
+        use std::os::windows::ffi::OsStringExt as _;
+        use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+        use windows::core::PCWSTR;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a long name of a file.txt");
+        std::fs::write(&file, "secret").unwrap();
+        let long = crate::wide(file.as_os_str());
+        let mut buf = [0u16; crate::path::MAX_PATH];
+        // SAFETY: both buffers live through the call.
+        let len = unsafe { GetShortPathNameW(PCWSTR(long.as_ptr()), Some(&mut buf)) } as usize;
+        let short = PathBuf::from(std::ffi::OsString::from_wide(&buf[..len]));
+        if short.file_name() == file.file_name() {
+            return; // This drive keeps no short names.
+        }
+        let (svc, events) = service(Arc::new(RealFs));
+        svc.navigate(dir.path().to_path_buf(), opts(true));
+        assert!(shows(&events, &["a long name of a file.txt"]));
+        // Once the folder is watched, a new file shows.
+        std::fs::write(dir.path().join("other.txt"), "x").unwrap();
+        assert!(shows(&events, &["a long name of a file.txt", "other.txt"]));
+        std::fs::write(&short, "000000").unwrap();
+        std::fs::write(&short, "").unwrap();
+        std::fs::remove_file(&short).unwrap();
+        assert!(asks_for_relist(&events), "{:?}", events.lock());
         svc.cancel();
     }
 

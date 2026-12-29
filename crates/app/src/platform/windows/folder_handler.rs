@@ -118,7 +118,21 @@ impl Handler {
     /// Makes the registry match `wanted`: on registers (or repairs) the handler, Win+E included
     /// only with `win_e`; off restores the previous values when Arke registered anything.
     /// Returns whether it succeeded; an unreadable backup fails closed and is logged.
+    /// Whether the program has the name it is started by. Not when a failed update left it running
+    /// as tetra.exe.kept (`exe_follow::take_name_back`): that name goes again, and what is
+    /// registered with it isn't known as Tetra's own later.
+    fn has_its_name(&self) -> bool {
+        super::exe_follow::name_before_setup(&self.exe).is_none()
+    }
+
     pub(crate) fn sync(&self, wanted: bool, win_e: bool) -> bool {
+        if wanted && !self.has_its_name() {
+            log::info!(
+                "folder handler: not registered while this program is {}",
+                self.exe.display()
+            );
+            return true;
+        }
         let Some(_lock) = self.locked() else {
             log::warn!("folder handler: another Tetra is registering; not syncing now");
             return false;
@@ -1150,6 +1164,30 @@ mod tests {
             before,
             "the old path wasn't kept as the original"
         );
+    }
+
+    /// A failed update left Tetra running as tetra.exe.kept (#3043): nothing is registered with that
+    /// name, and folders are Tetra's again once the program has its own back.
+    #[gpui::test]
+    fn a_program_set_aside_registers_once_it_has_its_name(cx: &mut TestAppContext) {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
+        let (wishes, _store) = start_on(cx, &reg, &backup, r"D:\Tetra\tetra.exe.kept");
+        wishes.moved(PathBuf::from(r"D:\Tetra\tetra.exe"));
+        wait_for(cx, "registered", || {
+            reg.text(COM_SERVER, "").as_deref() == Some(r#""D:\Tetra\tetra.exe""#)
+                && (reg.text(DIR_CMD, "")).is_some_and(|t| t.contains(r"D:\Tetra\tetra.exe"))
+        });
+        // Asked again with the setting as it is, the name it had for a while does nothing.
+        let registered = reg.snapshot();
+        let aside = Handler::new(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            Arc::clone(&backup) as Arc<dyn BackupStore>,
+            PathBuf::from(r"D:\Tetra\tetra.exe.kept"),
+        );
+        aside.sync(true, true);
+        assert_eq!(reg.snapshot(), registered);
     }
 
     /// A copy that wasn't installed quits: folders go back to File Explorer, the setting stays

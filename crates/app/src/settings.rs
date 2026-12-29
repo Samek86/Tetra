@@ -287,6 +287,16 @@ pub(crate) enum NewTabAction {
     CurrentFolder,
 }
 
+/// Where resting the pointer opens the collapsed sidebar over the content (`Settings::peek_at`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PeekAt {
+    Off,
+    /// Anywhere on its column of icons (#122).
+    Column,
+    /// Only at the window's left edge, beside the icons (#1154).
+    Edge,
+}
+
 /// What closing the last tab does (#253, #255).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1350,6 +1360,8 @@ pub(crate) struct Settings {
     pub(crate) sidebar_collapsed: bool,
     /// The collapsed sidebar opens over the content while the pointer rests on it (#122).
     pub(crate) sidebar_peek: bool,
+    /// ... but only while it rests at the window's left edge, beside the icons (#1154).
+    pub(crate) sidebar_peek_edge: bool,
     /// This PC's tree opens down to the current folder and scrolls to it (#241); off, the tree
     /// only opens where the user opens it (#299). Off for new installs, as in File Explorer
     /// (#416); a settings file that stores a value keeps it.
@@ -1726,6 +1738,7 @@ impl Default for Settings {
             dark_shade: DarkShade::default(),
             sidebar_collapsed: false,
             sidebar_peek: false,
+            sidebar_peek_edge: false,
             sidebar_follow: false,
             collapsed_sections: Vec::new(),
             hidden_sections: Vec::new(),

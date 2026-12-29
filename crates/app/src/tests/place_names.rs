@@ -224,6 +224,37 @@ fn the_collapsed_sidebar_leaves_drives_to_the_bookmarks_bar(cx: &mut TestAppCont
     );
 }
 
+/// A row that an edge of its list cut off is dimmed, and no longer once a taller window shows all of
+/// it, without waiting for something else to draw the window again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_taller_window_shows_no_row_as_cut_off(cx: &mut TestAppContext) {
+    use gpui::px;
+    let (_ws, cx) = window(cx);
+    change_shares(cx, |shares| {
+        shares.extend((0..12).map(|n| PathBuf::from(format!(r"\\nas\share {n:02}"))));
+    });
+    for collapsed in [false] {
+        change(cx, |st| st.sidebar_collapsed = collapsed);
+        // Heights apart by less than a row, so that one of them cuts a row off.
+        let cut = (0..4).any(|n| {
+            cx.simulate_resize(gpui::size(px(1000.), px(500. + 9. * n as f32)));
+            cx.run_until_parked();
+            cx.debug_bounds("cut-row").is_some()
+        });
+        assert!(
+            cut,
+            "a short window cuts a row off (collapsed: {collapsed})"
+        );
+        cx.simulate_resize(gpui::size(px(1000.), px(1400.)));
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("cut-row").is_none(),
+            "all in view (collapsed: {collapsed})"
+        );
+    }
+}
+
 /// What the submenu of a place's menu shows once Windows' menu is in, waiting for it.
 fn windows_rows(cx: &mut VisualTestContext) -> Vec<String> {
     let loading = t!("menu.loading").to_string();
@@ -552,6 +583,50 @@ fn the_users_folder_has_more_options(cx: &mut TestAppContext) {
         Some(&t!("menu.more_options").to_string()),
         "{menu:?}"
     );
+}
+
+/// #3074: one of Windows' network locations has no drive to disconnect. "Remove from this list" takes
+/// it out of the network locations: its folder there goes to the Recycle Bin.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_network_location_is_removed_from_windows_list(cx: &mut TestAppContext) {
+    const TARGET: &str = r"\\nas\config";
+    let folder = PathBuf::from(r"C:\nethood\config (nas)");
+    let shell = Arc::new(FakeShell::default());
+    shell.location_folders.lock().extend([
+        (folder.clone(), PathBuf::from(TARGET)),
+        (
+            PathBuf::from(r"C:\nethood\other"),
+            PathBuf::from(r"\\nas\other"),
+        ),
+    ]);
+    let location = Place {
+        label: "config (nas)".into(),
+        path: PathBuf::from(TARGET),
+        kind: PlaceKind::Drive {
+            remote: true,
+            space: None,
+        },
+    };
+    let (_ws, cx) = window_on(cx, Arc::clone(&shell), vec![location]);
+    let menu = row_menu(cx, "config (nas)");
+    assert!(
+        !menu.contains(&t!("sidebar.disconnect_drive").to_string()),
+        "{menu:?}"
+    );
+    side_menus::pick(cx, &t!("sidebar.forget_share"));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let deleted = |shell: &FakeShell| {
+        shell.ops.lock().iter().any(|op| {
+            matches!(op, FileOp::Delete { paths, recycle: true } if *paths == [folder.clone()])
+        })
+    };
+    while !deleted(&shell) {
+        assert!(Instant::now() < deadline, "its folder is recycled");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(shell.net_disconnects.lock().is_empty());
 }
 
 /// Hiding the sidebar's Network section takes Home's "Network locations" block with it (#584): the

@@ -121,7 +121,7 @@ settings! {
         search_network_auto search_network_excluded
         search_skipped_drives search_excluded search_defaults_added_back net_places_removed remote_places
         insecure_http dav_redirects place_names favorite_names favorite_files hidden_places
-        bookmarks show_bookmarks_bar sidebar_collapsed sidebar_peek sidebar_follow
+        bookmarks show_bookmarks_bar sidebar_collapsed sidebar_peek sidebar_peek_edge sidebar_follow
         layout_tip_seen font background_image background_opacity ui_scale sidebar_width
         tab_column_width tab_column_collapsed show_folder_tree folder_tree_width
         bookmarks_bar_width bookmarks_tree_fixed_open sidebar_split show_hidden show_extensions

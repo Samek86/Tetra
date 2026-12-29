@@ -71,6 +71,27 @@ impl Workspace {
             .update(cx, |e, cx| e.open_file_elsewhere(path, cx));
     }
 
+    /// Takes a share out of the network places, Windows' own network locations included (#3074):
+    /// those go to the Recycle Bin, as deleted folders do, so Undo brings them back.
+    fn forget_share(&self, share: PathBuf, window: &Window, cx: &mut Context<Self>) {
+        SettingsStore::global(cx).update(cx, |s, cx| s.forget_share(&share, cx));
+        let view = self.active_view().clone();
+        if !crate::place_names::listed_among(&view.read(cx).places, &share) {
+            return;
+        }
+        let shell = Arc::clone(&self.services.shell);
+        let folders = crate::ask::on_thread("network-locations", move || {
+            shell.network_locations_to(&share)
+        });
+        cx.spawn_in(window, async move |_, cx| {
+            let folders = folders.await.unwrap_or_default();
+            let _ = view.update_in(cx, |e, window, cx| {
+                e.delete_dropped(folders, true, window, cx);
+            });
+        })
+        .detach();
+    }
+
     /// Removes a saved remote location, and its saved password unless another saved location
     /// uses the same account.
     fn forget_remote(&self, url: &Path, cx: &mut Context<Self>) {
@@ -430,9 +451,7 @@ impl Workspace {
                     s.update(|st| st.set_place_hidden(&path, true), cx);
                 });
             }
-            SidebarAction::ForgetShare(share) => {
-                SettingsStore::global(cx).update(cx, |s, cx| s.forget_share(&share, cx));
-            }
+            SidebarAction::ForgetShare(share) => self.forget_share(share, window, cx),
             SidebarAction::ForgetRemote(url) => self.forget_remote(&url, cx),
             SidebarAction::RequireSecure(url) => {
                 crate::remote_shell::revoke_insecure_http(&self.services.remotes, &url, cx);

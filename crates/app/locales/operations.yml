@@ -3449,6 +3449,19 @@ error.drive_unreadable:
   fr: "Windows ne peut pas lire ce lecteur. Il est peut-être endommagé ou mal connecté. (%{error})"
   ko: "Windows에서 이 드라이브를 읽을 수 없습니다. 손상되었거나 제대로 연결되지 않았을 수 있습니다. (%{error})"
   th: "Windows อ่านไดรฟ์นี้ไม่ได้ ไดรฟ์อาจเสียหายหรือเชื่อมต่อไม่แน่น (%{error})"
+# A CD, DVD or Blu-ray drive that can't be listed; its page has a button for File Explorer.
+error.disc_unlisted:
+  en: "This disc can't be read. It may be blank or damaged, or there may be no disc in the drive. Discs are burnt with File Explorer."
+  zh-TW: 讀不到這張光碟。它可能是空白的或已損壞，也可能光碟機裡沒有光碟。燒錄光碟要用檔案總管。
+  zh-CN: 无法读取这张光盘。它可能是空白的或已损坏，也可能光驱里没有光盘。刻录光盘要用文件资源管理器。
+  de: "Diese Disc kann nicht gelesen werden. Sie ist möglicherweise leer oder beschädigt, oder es liegt keine Disc im Laufwerk. Discs werden mit dem Datei-Explorer gebrannt."
+  es: "No se puede leer este disco. Puede estar en blanco o dañado, o quizá no haya ningún disco en la unidad. Los discos se graban con el Explorador de archivos."
+  pt-BR: "Não é possível ler este disco. Ele pode estar em branco ou danificado, ou talvez não haja disco na unidade. Os discos são gravados com o Explorador de Arquivos."
+  ja: "このディスクを読み取れません。空白か破損している、またはドライブにディスクが入っていない可能性があります。ディスクへの書き込みはエクスプローラーで行います。"
+  ru: "Не удаётся прочитать этот диск. Возможно, он пуст или повреждён, либо в дисководе нет диска. Диски записываются с помощью Проводника."
+  fr: "Impossible de lire ce disque. Il est peut-être vierge ou endommagé, ou il n'y a pas de disque dans le lecteur. Les disques se gravent avec l'Explorateur de fichiers."
+  ko: "이 디스크를 읽을 수 없습니다. 비어 있거나 손상되었거나 드라이브에 디스크가 없을 수 있습니다. 디스크 쓰기는 파일 탐색기로 합니다."
+  th: "อ่านดิสก์นี้ไม่ได้ ดิสก์อาจว่างเปล่าหรือเสียหาย หรืออาจไม่มีดิสก์ในไดรฟ์ การเขียนดิสก์ทำได้ด้วย File Explorer"
 # A folder Windows keeps for itself, whose permissions refuse the user (System Volume
 # Information, WindowsApps, the Windows folder...): no access is offered (#1085).
 error.folder_protected:

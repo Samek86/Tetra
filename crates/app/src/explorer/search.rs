@@ -10,7 +10,7 @@ use std::sync::Arc;
 use arke_core::{SearchHit, SearchResults, SearchService, SearchSort};
 use gpui::{App, Context, ScrollStrategy, UniformListScrollHandle};
 
-use super::{Explorer, similar};
+use super::{AppEvent, Explorer, similar, spawn_thread};
 
 /// A pane's search: its mode, the walk and what it found. The search ends with
 /// [`Search::end`], which drops all of it at once.
@@ -49,6 +49,8 @@ pub(crate) struct Search {
     pub(super) renamed: Vec<super::search_rename::RenamedHit>,
     /// Something below the root was renamed since the walk: the next query walks again.
     pub(super) stale: bool,
+    /// `show_tagged` runs so far; only the latest one's answer is shown.
+    pub(super) tagged_serial: u64,
     /// index's.
     /// The keyboard cursor in the results.
     pub(crate) cursor: Option<usize>,
@@ -72,6 +74,7 @@ impl Search {
             gone: Vec::new(),
             renamed: Vec::new(),
             stale: false,
+            tagged_serial: 0,
             cursor: None,
             scroll: UniformListScrollHandle::new(),
         }
@@ -92,6 +95,12 @@ impl Search {
         self.cursor = None;
         self.global = false;
     }
+}
+
+/// What is said of tagged items that weren't found where they are listed
+/// ([`SearchResults::missing`]).
+pub(super) fn missing_info(items: usize) -> Option<String> {
+    (items > 0).then(|| tn!("tags.missing", items).into_owned())
 }
 
 impl Explorer {
@@ -249,64 +258,85 @@ impl Explorer {
         results
     }
 
-    /// `tag:` with no other words: the catalog, not a walk.
+    /// `tag:` with no other words: everything that has the tags, wherever it is on this
+    /// computer, from the catalog, not a walk. Each is checked against the disk off the UI
+    /// thread (a server that is asleep must not freeze the pane); the ones that aren't there
+    /// now are left out and counted in [`SearchResults::missing`].
     pub(super) fn show_tagged(&mut self, cx: &mut Context<Self>) {
         let (_, tags) = crate::tags::peel_terms(&self.query);
-        let root = if self.search.global {
-            None
-        } else {
-            self.search
-                .within
-                .clone()
-                .or_else(|| self.current_path().map(Path::to_path_buf))
-        };
-        let prefix = root.as_ref().map(|path| {
-            path.display()
-                .to_string()
-                .trim_end_matches('\\')
-                .to_ascii_lowercase()
-        });
-        let hits: Vec<Arc<SearchHit>> = crate::tags::tagged_paths(&tags, cx)
-            .into_iter()
-            .filter_map(|(path, dir)| {
-                if let Some(prefix) = &prefix {
-                    let key = path.to_ascii_lowercase();
-                    if key != *prefix && !key.starts_with(&format!("{prefix}\\")) {
-                        return None;
-                    }
-                }
-                let name = Path::new(&path)
-                    .file_name()
-                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                let kind = if dir {
-                    arke_core::EntryKind::Dir
-                } else {
-                    arke_core::EntryKind::File
-                };
-                Some(Arc::new(SearchHit {
-                    rel: Arc::from(path),
-                    entry: arke_core::Entry::new(name, kind, 0, None, 0),
-                    snippet: None,
-                }))
-            })
-            .collect();
-        let matched = u32::try_from(hits.len()).unwrap_or(u32::MAX);
+        let items = crate::tags::tagged_paths(&tags, cx);
+        self.search.tagged_serial += 1;
+        let serial = self.search.tagged_serial;
+        let query = self.query.clone();
+        let generation = self.search.service.current_gen();
+        // Searching, with nothing yet: the check answers with the final list.
         self.show_search_results(SearchResults {
-            generation: self.search.service.current_gen(),
-            root: root.unwrap_or_default(),
-            hits: Arc::new(hits),
-            matched,
-            scanned: u64::from(matched),
+            generation,
+            root: PathBuf::new(),
+            hits: Arc::new(Vec::new()),
+            matched: 0,
+            scanned: 0,
             errors: 0,
-            searching: false,
+            searching: true,
             truncated: false,
             contents: false,
             read: 0,
             unread: 0,
+            missing: 0,
             similar: 0,
         });
         self.search.cursor = None;
         cx.notify();
+        let fs = Arc::clone(&self.services.fs);
+        let tx = self.events_tx.clone();
+        spawn_thread("tagged-list", move || {
+            let mut hits: Vec<Arc<SearchHit>> = Vec::new();
+            let mut missing = 0usize;
+            // A server that doesn't answer once is not asked again for its other items.
+            let mut silent: Vec<String> = Vec::new();
+            for (path, _dir) in items {
+                let server = unc_server(&path);
+                if server.as_ref().is_some_and(|s| silent.contains(s)) {
+                    missing += 1;
+                    continue;
+                }
+                match fs.stat(Path::new(&path)) {
+                    Ok(entry) => hits.push(Arc::new(SearchHit {
+                        rel: Arc::from(path),
+                        entry,
+                        snippet: None,
+                    })),
+                    Err(err) => {
+                        missing += 1;
+                        if err.kind() != std::io::ErrorKind::NotFound
+                            && let Some(server) = server
+                        {
+                            silent.push(server);
+                        }
+                    }
+                }
+            }
+            let matched = u32::try_from(hits.len()).unwrap_or(u32::MAX);
+            let _ = tx.send(AppEvent::TaggedListed {
+                serial,
+                query,
+                results: SearchResults {
+                    generation,
+                    root: PathBuf::new(),
+                    hits: Arc::new(hits),
+                    matched,
+                    scanned: u64::from(matched),
+                    errors: 0,
+                    searching: false,
+                    truncated: false,
+                    contents: false,
+                    read: 0,
+                    unread: 0,
+                    missing,
+                    similar: 0,
+                },
+            });
+        });
     }
 
     /// Fresh results in the order the header chose (they arrive in relevance order). Sorting a
@@ -439,4 +469,11 @@ impl Explorer {
         }
         cx.notify();
     }
+}
+
+/// The server of a UNC path (`\\server\share\...`), lowercased; `None` for a local path.
+fn unc_server(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("\\\\")?;
+    let server = rest.split('\\').next()?;
+    (!server.is_empty()).then(|| server.to_ascii_lowercase())
 }

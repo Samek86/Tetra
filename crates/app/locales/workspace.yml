@@ -43,29 +43,29 @@ sidebar.collapse:
   ko: 사이드바 접기
   th: ยุบแถบด้านข้าง
 sidebar.peek_on:
-  en: Open the sidebar when the pointer rests at the window's left edge
-  zh-TW: 滑鼠停在視窗左緣時展開側邊欄
-  zh-CN: 鼠标停在窗口左边缘时展开侧边栏
-  de: Seitenleiste öffnen, wenn der Zeiger am linken Fensterrand verweilt
-  es: Abrir la barra lateral al dejar el puntero en el borde izquierdo de la ventana
-  pt-BR: Abrir a barra lateral ao pausar o ponteiro na borda esquerda da janela
-  ja: ポインターをウィンドウの左端に置くとサイドバーを開く
-  ru: Открывать боковую панель, когда указатель у левого края окна
-  fr: Ouvrir la barre latérale quand le pointeur reste au bord gauche de la fenêtre
-  ko: 포인터를 창 왼쪽 가장자리에 두면 사이드바 열기
-  th: เปิดแถบด้านข้างเมื่อวางตัวชี้ไว้ที่ขอบซ้ายของหน้าต่าง
+  en: Open the sidebar when the pointer rests on it
+  zh-TW: 滑鼠停在側邊欄上時展開
+  zh-CN: 鼠标停在侧边栏上时展开
+  de: Seitenleiste öffnen, wenn der Zeiger darauf verweilt
+  es: Abrir la barra lateral al dejar el puntero sobre ella
+  pt-BR: Abrir a barra lateral ao pausar o ponteiro sobre ela
+  ja: ポインターを置くとサイドバーを開く
+  ru: "Открывать боковую панель при наведении указателя"
+  fr: "Ouvrir la barre latérale quand le pointeur reste dessus"
+  ko: "포인터를 올리면 사이드바 열기"
+  th: "เปิดแถบด้านข้างเมื่อวางตัวชี้ไว้บนแถบ"
 sidebar.peek_off:
-  en: Don't open the sidebar when the pointer rests at the window's left edge
-  zh-TW: 滑鼠停在視窗左緣時不要展開側邊欄
-  zh-CN: 鼠标停在窗口左边缘时不要展开侧边栏
-  de: Seitenleiste nicht öffnen, wenn der Zeiger am linken Fensterrand verweilt
-  es: No abrir la barra lateral al dejar el puntero en el borde izquierdo de la ventana
-  pt-BR: Não abrir a barra lateral ao pausar o ponteiro na borda esquerda da janela
-  ja: ポインターをウィンドウの左端に置いてもサイドバーを開かない
-  ru: Не открывать боковую панель, когда указатель у левого края окна
-  fr: Ne pas ouvrir la barre latérale quand le pointeur reste au bord gauche de la fenêtre
-  ko: 포인터를 창 왼쪽 가장자리에 두어도 사이드바 열지 않기
-  th: ไม่เปิดแถบด้านข้างเมื่อวางตัวชี้ไว้ที่ขอบซ้ายของหน้าต่าง
+  en: Don't open the sidebar when the pointer rests on it
+  zh-TW: 滑鼠停在側邊欄上時不要展開
+  zh-CN: 鼠标停在侧边栏上时不要展开
+  de: Seitenleiste nicht öffnen, wenn der Zeiger darauf verweilt
+  es: No abrir la barra lateral al dejar el puntero sobre ella
+  pt-BR: Não abrir a barra lateral ao pausar o ponteiro sobre ela
+  ja: ポインターを置いてもサイドバーを開かない
+  ru: "Не открывать боковую панель при наведении указателя"
+  fr: "Ne pas ouvrir la barre latérale quand le pointeur reste dessus"
+  ko: "포인터를 올려도 사이드바 열지 않기"
+  th: "ไม่เปิดแถบด้านข้างเมื่อวางตัวชี้ไว้บนแถบ"
 sidebar.expand:
   en: Expand sidebar
   zh-TW: 展開側邊欄
@@ -2989,6 +2989,30 @@ tags.search_hint:
   fr: Choisissez des étiquettes pour trouver les fichiers qui les ont toutes.
   ko: 태그를 고르면 고른 태그를 모두 가진 파일을 찾습니다.
   th: เลือกแท็กเพื่อค้นหาไฟล์ที่มีแท็กเหล่านั้นทั้งหมด
+tags.missing_one:
+  en: "%{count} can't be found right now"
+  zh-TW: "有 %{count} 個目前找不到"
+  zh-CN: "有 %{count} 个目前找不到"
+  de: "%{count} derzeit nicht auffindbar"
+  es: "%{count} no se encuentra ahora"
+  pt-BR: "%{count} não encontrado no momento"
+  ja: "%{count} 個は現在見つかりません"
+  ru: "Сейчас не найдено: %{count}"
+  fr: "%{count} introuvable pour l'instant"
+  ko: "%{count}개는 지금 찾을 수 없습니다"
+  th: "ขณะนี้หาไม่พบ %{count} รายการ"
+tags.missing_other:
+  en: "%{count} can't be found right now"
+  zh-TW: "有 %{count} 個目前找不到"
+  zh-CN: "有 %{count} 个目前找不到"
+  de: "%{count} derzeit nicht auffindbar"
+  es: "%{count} no se encuentran ahora"
+  pt-BR: "%{count} não encontrados no momento"
+  ja: "%{count} 個は現在見つかりません"
+  ru: "Сейчас не найдено: %{count}"
+  fr: "%{count} introuvables pour l'instant"
+  ko: "%{count}개는 지금 찾을 수 없습니다"
+  th: "ขณะนี้หาไม่พบ %{count} รายการ"
 tags.none:
   en: No tags yet. Add one from a file's Tags menu.
   zh-TW: 尚無標籤。可從檔案的「標籤」選單新增。

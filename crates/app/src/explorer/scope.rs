@@ -293,6 +293,7 @@ fn to_results(found: Found, generation: arke_core::service::Gen) -> SearchResult
         contents: false,
         read: 0,
         unread: 0,
+        missing: 0,
         similar,
     }
 }
@@ -1023,6 +1024,14 @@ impl Explorer {
                     tn!("info.matched", r.hits.len()).into_owned()
                 },
             );
+        }
+        if let Some(missing) = self
+            .search
+            .results
+            .as_ref()
+            .and_then(|r| super::search::missing_info(r.missing))
+        {
+            parts.push(missing);
         }
         if let Some(status) = index_status_text(cx) {
             parts.push(status);

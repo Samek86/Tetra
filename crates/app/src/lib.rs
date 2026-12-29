@@ -792,6 +792,10 @@ fn app_main(mut args: Args) {
                 let _ = pending_tx.send(pending);
             });
             update_quiet::mark_resident(resident, background);
+            // After `follow_registration`, which watches where the program goes.
+            if resident {
+                platform::takeover::take_name_back();
+            }
             cx.on_app_quit(|cx| {
                 dialog_jump::stop();
                 // Before the update goes in, which uses up why Tetra quits.
