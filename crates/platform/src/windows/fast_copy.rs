@@ -13,13 +13,15 @@
 //! merges failures and undo). An item is copied here when:
 //!
 //! - Source and destination are on local drive letters (fixed or removable; not subst, shell
-//!   namespace or server paths), on solid-state drives, or on Windows (SMB) shares, by UNC path or
-//!   mapped drive. Parallel writes to a disk with a seek penalty would be slower than the engine,
-//!   so that is read from the drive (`IOCTL_STORAGE_QUERY_PROPERTY`, cached per volume) and an
-//!   answer that can't be read counts as a hard disk; a share isn't asked (its disks are the
-//!   server's). WSL has its own rules (below); WebDAV stays with the engine.
-//! - The destination keeps alternate data streams (NTFS, ReFS), and encryption when the item holds
-//!   encrypted files or folders. Where those would be lost Windows asks first, so that stays with it.
+//!   namespace or server paths) or on Windows (SMB) shares, by UNC path or mapped drive. A disk
+//!   with a seek penalty (read from the drive, `IOCTL_STORAGE_QUERY_PROPERTY`, cached per volume;
+//!   an answer that can't be read counts as one) is copied with fewer threads instead of being
+//!   left to the engine, so parallel writes don't thrash it; a share isn't asked (its disks are
+//!   the server's). WSL has its own rules (below); WebDAV stays with the engine.
+//! - Nothing the item holds would be lost at the destination: alternate data streams where the
+//!   destination keeps none (FAT, exFAT; the mark of the web excepted, as Explorer drops it), and
+//!   encryption where it keeps none. Where those would be lost Windows asks first, so that stays
+//!   with it.
 //! - Nothing in the destination has the item's name, and no earlier item of the same copy takes it.
 //!   The whole copy is then new, and no conflict can come up anywhere inside it; Windows' conflict
 //!   dialog stays as it is for everything else.
@@ -36,7 +38,14 @@
 //! the same steps below, so attributes, times and the rest come out as in any other copy made here.
 //! Nothing is looked at beforehand, so a copy with no long path costs nothing more.
 //!
-//! How it copies, with `min(8, cores)` threads:
+//! How it copies, with [`MAX_THREADS`] threads (fewer to or from a disk with a seek penalty, see
+//! above), however many cores the machine has: the listing of a tree is spread over them too, so
+//! the first file isn't held up by one thread walking every folder. The whole tree is still listed
+//! before anything is copied: that is what lets a link, a stream that would be lost or a tree that
+//! doesn't fit leave the item to Windows untouched, instead of half copied. Every operation shares
+//! one budget of [`TOTAL_THREADS`] files in flight, so copies started together share the drive
+//! instead of each asking for it whole, and the workers run below normal priority: browsing folders
+//! while a copy runs keeps the machine. Progress, pause and cancel are per operation, as before.
 //!
 //! 1. Folders are made level by level with `CreateDirectoryExW`, with the source folder as the
 //!    template so its attributes and streams come along (`desktop.ini` customisations keep the
@@ -60,7 +69,7 @@
 //! paths), and the Linux special files, which Windows can't read, are reported as failed while
 //! everything else is copied.
 //!
-//! A copy with an end on a share runs at most [`NETWORK_THREADS`] files at once, and asks for SMB
+//! A copy with an end on a share asks for SMB
 //! compression (`COPY_FILE_REQUEST_COMPRESSED_TRAFFIC`, Windows 11 22H2 and later only) for each
 //! file not already compressed (by its extension). The engine never asks for it, so to a share
 //! that doesn't compress on its own, 1 GB of text took it about 40 s where this takes under 1;
@@ -82,13 +91,13 @@
 //! which the engine leaves behind (#2228). Undo removes the top-level copies, like the engine's undo.
 
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{OsString, c_void};
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Storage::FileSystem::{
     COPY_FILE_FAIL_IF_EXISTS, COPY_FILE_NO_BUFFERING, COPY_FILE_REQUEST_COMPRESSED_TRAFFIC,
@@ -119,12 +128,17 @@ pub(crate) fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
-/// Most threads copying at once. Past this they mostly wait on the drive and on antivirus.
+/// Threads one copy lists and copies with, however many cores the machine has: what a dedicated
+/// copier asks of a drive (`robocopy /MT:8`). Past this they mostly wait on the drive and on
+/// antivirus, and a machine with few cores is mostly waiting on I/O anyway.
 const MAX_THREADS: usize = 8;
-/// Most threads copying at once when an end is on the network: four took 2,000 small files to a
-/// share in 14 s against the engine's 72 to 76 (one at a time: 55), and a server that may be a
-/// small NAS isn't asked for more (measured to the ARM test machine, 12-11).
-const NETWORK_THREADS: usize = 4;
+/// Threads when an end is on a disk with a seek penalty (or one that can't be read, which counts
+/// as one): enough to keep it busy, few enough not to thrash it. Such a copy used to be left to
+/// the Windows engine altogether, one file at a time through the shell.
+const SEEK_THREADS: usize = 2;
+/// Files in flight across every copy running at once ([`Budget`]): two copies at full width, and
+/// more than that share instead of piling onto the same drive and starving folder work.
+const TOTAL_THREADS: usize = 16;
 /// Extensions of files already compressed, which SMB compression would only spend time on.
 const PACKED_EXTENSIONS: [&str; 47] = [
     "7z", "aac", "apk", "avi", "avif", "br", "bz2", "cab", "docx", "epub", "flac", "gif", "gz",
@@ -135,8 +149,9 @@ const PACKED_EXTENSIONS: [&str; 47] = [
 /// Files from this size on are jobs of their own, started first, and report progress as they go.
 const BIG_FILE: u64 = 1 << 20;
 /// Files from this size on are copied past the cache (`COPY_FILE_NO_BUFFERING`), so one huge file
-/// doesn't push everything else out of memory.
-const UNBUFFERED_FILE: u64 = 256 << 20;
+/// doesn't push everything else out of memory. Below it the cache is a help, not a hindrance: a
+/// copy within one SSD, or of a file just read, is faster through it.
+const UNBUFFERED_FILE: u64 = 1 << 30;
 /// Work a file or folder counts for besides its bytes, about what creating one costs, so progress
 /// through many small files is steady.
 const ITEM_WORK: u64 = 64 << 10;
@@ -207,7 +222,7 @@ pub(crate) struct Denied {
 /// Copies what it can of `sources` into the folder `dest` (see the module docs); the rest is
 /// returned for the engine. Background thread.
 pub(crate) fn copy(sources: &[PathBuf], dest: &Path, progress: &OpProgress) -> Copied {
-    copy_with(sources, dest, progress, true, enabled())
+    copy_with(sources, dest, progress, enabled())
 }
 
 /// Whether this copy is Arke's to try, with fast copy `on` or off: any copy with it on, and with
@@ -230,14 +245,12 @@ pub(crate) fn from_wsl(path: &Path) -> bool {
     }
 }
 
-/// [`copy`]; `ssd_only: false` takes drives with a seek penalty too (tests, which may run on any
-/// disk). `local`: items on local drives are taken too (fast copy is on); items from WSL always
-/// are.
+/// [`copy`]. `local`: items on local drives are taken too (fast copy is on); items from WSL
+/// always are.
 pub(crate) fn copy_with(
     sources: &[PathBuf],
     dest: &Path,
     progress: &OpProgress,
-    ssd_only: bool,
     local: bool,
 ) -> Copied {
     // A cancel cuts short the I/O a thread is stuck in (`stuck_io.rs`): listing the tree on this
@@ -245,7 +258,8 @@ pub(crate) fn copy_with(
     let io = IoThreads::default();
     crate::windows::stuck_io::watch(&progress.cancel, &io, || {
         let _entered = io.enter();
-        copy_watched(sources, dest, progress, ssd_only, local, &io)
+        let _lowered = LoweredPriority::begin();
+        copy_watched(sources, dest, progress, local, &io)
     })
 }
 
@@ -254,7 +268,6 @@ fn copy_watched(
     sources: &[PathBuf],
     dest: &Path,
     progress: &OpProgress,
-    ssd_only: bool,
     local: bool,
     io: &IoThreads,
 ) -> Copied {
@@ -269,18 +282,9 @@ fn copy_watched(
         out.rest = everything();
         return out;
     }
-    let mut volumes = Volumes::new(ssd_only);
-    // From WSL the destination may be any local drive: the engine can't copy those items at
-    // all, so a hard disk is no reason to leave them to it.
-    let target = if wsl && ssd_only {
-        Target::find(dest, &mut Volumes::new(false))
-    } else {
-        Target::find(dest, &mut volumes)
-    };
-    let Some(target) = target else {
-        log::info!(
-            "fast copy: the destination isn't an SSD or a share that keeps streams; left to Windows"
-        );
+    let mut volumes = Volumes::new();
+    let Some(target) = Target::find(dest, &mut volumes) else {
+        log::info!("fast copy: the destination isn't a local drive or a share; left to Windows");
         out.rest = everything();
         return out;
     };
@@ -296,16 +300,23 @@ pub(crate) fn copy_too_long(sources: &[PathBuf], dest: &Path, progress: &OpProgr
     let io = IoThreads::default();
     crate::windows::stuck_io::watch(&progress.cancel, &io, || {
         let _entered = io.enter();
-        match Target::find_long(dest) {
-            Some(target) => copy_to(
-                sources,
-                dest,
-                progress,
-                (target, Volumes::new(false)),
-                true,
-                true,
-                &io,
-            ),
+        let _lowered = LoweredPriority::begin();
+        match Target::find(dest, &mut Volumes::new()) {
+            // The engine has already asked about streams the destination doesn't keep (or
+            // this is a copy, whose source stays), so they are left behind here as it would
+            // leave them, not gated again.
+            Some(mut target) => {
+                target.streams = true;
+                copy_to(
+                    sources,
+                    dest,
+                    progress,
+                    (target, Volumes::new()),
+                    true,
+                    true,
+                    &io,
+                )
+            }
             None => Copied {
                 rest: sources.iter().cloned().enumerate().collect(),
                 ..Copied::default()
@@ -317,7 +328,7 @@ pub(crate) fn copy_too_long(sources: &[PathBuf], dest: &Path, progress: &OpProgr
 /// Whether files keep their alternate data streams in the folder `dest`; `false` when that can't be
 /// told.
 pub(crate) fn keeps_streams(dest: &Path) -> bool {
-    Target::find_with(dest, &mut Volumes::new(false), true).is_some()
+    Target::find(dest, &mut Volumes::new()).is_some_and(|target| target.streams)
 }
 
 /// Whether the file at `path` (a `\\?\` path), or anything in the folder there, has alternate data
@@ -384,27 +395,50 @@ fn copy_to(
         compress: wants_compression(dest, sources),
         ..Plan::default()
     };
+    // Admitted first, listed after: how wide the listing and the copy run depends on every end
+    // (a disk with a seek penalty narrows both), and that is known once each item is admitted.
+    let mut admitted = Vec::new();
+    let mut seek = target.seek;
     for (index, source) in sources.iter().enumerate() {
         if progress.cancel.load(Ordering::Relaxed) {
             out.cancelled = true;
             return out;
         }
-        let walked = match admit.item(source, &target) {
-            Some((real, entry)) => {
-                let wsl = from_wsl(source);
-                plan.add(index, real, dest, &target, entry, wsl, &progress.cancel)
+        match admit.item(source, &target) {
+            Some((real, entry, item_seek)) => {
+                seek |= item_seek;
+                admitted.push((index, real, entry, from_wsl(source)));
             }
-            None => Walk::Engine,
-        };
-        match walked {
+            None => out.rest.push((index, source.clone())),
+        }
+    }
+    let count = threads_for(seek, one_at_a_time);
+    for (index, real, entry, wsl) in admitted {
+        if progress.cancel.load(Ordering::Relaxed) {
+            out.cancelled = true;
+            return out;
+        }
+        match plan.add(
+            index,
+            real,
+            dest,
+            &target,
+            entry,
+            wsl,
+            &progress.cancel,
+            count,
+            io,
+        ) {
             Walk::Taken => {}
-            Walk::Engine => out.rest.push((index, source.clone())),
+            Walk::Engine => out.rest.push((index, sources[index].clone())),
             Walk::Cancelled => {
                 out.cancelled = true;
                 return out;
             }
         }
     }
+    // What is left to Windows is in source order, as it was when listing followed admitting.
+    out.rest.sort_by_key(|(index, _)| *index);
     if plan.items.is_empty() && plan.linux.is_empty() {
         log::info!(
             "fast copy: none of {} items taken; left to Windows",
@@ -434,12 +468,6 @@ fn copy_to(
         progress.bytes_total.store(plan.bytes, Ordering::Relaxed);
     }
     let started = std::time::Instant::now();
-    let network = on_share(dest) || sources.iter().any(|source| on_share(source));
-    let count = if one_at_a_time {
-        1
-    } else {
-        threads_for(network, threads())
-    };
     let (mut failed, denied) = plan.run(progress, count, sources, io);
     failed.extend(plan.linux.iter().map(|path| linux_special_failure(path)));
     progress.log.ran("fast copy");
@@ -555,38 +583,35 @@ pub(crate) fn long(path: &Path) -> std::borrow::Cow<'_, Path> {
 
 // ───────────────────────── Checks ─────────────────────────
 
-/// A volume files may be copied to or from in parallel.
+/// A volume files may be copied to or from.
 #[derive(Clone)]
 struct Volume {
     /// Where it is mounted, `X:\` (or a folder it is mounted in).
     root: PathBuf,
     /// File system flags (`FILE_NAMED_STREAMS`, ...).
     flags: u32,
+    /// Its disk has a seek penalty, or that can't be read (which counts as one): copies to or
+    /// from it run narrow ([`SEEK_THREADS`]). A share is never asked.
+    seek: bool,
 }
 
 /// Volumes looked up during one copy, by where they are mounted.
+#[derive(Default)]
 struct Volumes {
-    ssd_only: bool,
     known: HashMap<PathBuf, Option<Volume>>,
 }
 
 impl Volumes {
-    /// None known yet; `ssd_only`: drives with a seek penalty are left out.
-    fn new(ssd_only: bool) -> Self {
-        Self {
-            ssd_only,
-            known: HashMap::new(),
-        }
+    fn new() -> Self {
+        Self::default()
     }
 
-    /// The volume holding `real` (a path with links resolved), if it is local and fast to write to
-    /// in parallel.
+    /// The volume holding `real` (a path with links resolved), if it is local or a share.
     fn usable(&mut self, real: &Path) -> Option<Volume> {
         let root = volume_root(real)?;
-        let ssd_only = self.ssd_only;
         self.known
             .entry(root)
-            .or_insert_with_key(|root| read_volume(root, ssd_only))
+            .or_insert_with_key(|root| read_volume(root))
             .clone()
     }
 }
@@ -597,25 +622,17 @@ struct Target {
     real: PathBuf,
     /// The file system keeps encrypted (EFS) files encrypted.
     encrypts: bool,
+    /// The file system keeps alternate data streams. Where it doesn't, an item holding any
+    /// (the mark of the web excepted) is left to Windows, which asks.
+    streams: bool,
+    /// Its disk has a seek penalty: the copy runs narrow ([`SEEK_THREADS`]).
+    seek: bool,
     /// Free bytes for this user.
     free: u64,
 }
 
 impl Target {
     fn find(dest: &Path, volumes: &mut Volumes) -> Option<Self> {
-        Self::find_with(dest, volumes, true)
-    }
-
-    /// The destination for what the engine can't copy at all, paths past `MAX_PATH` (#1905): any
-    /// local drive or share, a hard disk, and a file system that keeps no alternate data streams
-    /// too (a file's streams are left behind there, as the engine leaves them once it was told to
-    /// go on).
-    fn find_long(dest: &Path) -> Option<Self> {
-        Self::find_with(dest, &mut Volumes::new(false), false)
-    }
-
-    /// `streams`: the destination must keep alternate data streams.
-    fn find_with(dest: &Path, volumes: &mut Volumes, streams: bool) -> Option<Self> {
         let real = if local_letter(dest) {
             real_path(dest)?
         } else if on_share(dest) {
@@ -627,9 +644,6 @@ impl Target {
             return None;
         }
         let volume = volumes.usable(&real)?;
-        if streams && volume.flags & FILE_NAMED_STREAMS == 0 {
-            return None;
-        }
         let root = HSTRING::from(volume.root.as_os_str());
         let mut free = 0u64;
         // SAFETY: root is NUL-terminated; the out pointer is valid for the call.
@@ -637,6 +651,8 @@ impl Target {
         Some(Self {
             real,
             encrypts: volume.flags & FILE_SUPPORTS_ENCRYPTION != 0,
+            streams: volume.flags & FILE_NAMED_STREAMS != 0,
+            seek: volume.seek,
             free,
         })
     }
@@ -647,16 +663,17 @@ struct Admit {
     volumes: Volumes,
     /// Items on local drives may be copied here (fast copy is on); items from WSL always may.
     local: bool,
-    /// Source folders seen, with their real path when items in them may be copied here. Most
-    /// copies take many items from one folder.
-    parents: HashMap<PathBuf, Option<PathBuf>>,
+    /// Source folders seen, with their real path and whether their disk has a seek penalty,
+    /// when items in them may be copied here. Most copies take many items from one folder.
+    parents: HashMap<PathBuf, Option<(PathBuf, bool)>>,
     /// Names already taken in the destination by this copy, lowercased.
     names: HashSet<String>,
 }
 
 impl Admit {
-    /// `source` with links in its path resolved, and its entry, when it may be copied here.
-    fn item(&mut self, source: &Path, target: &Target) -> Option<(PathBuf, Entry)> {
+    /// `source` with links in its path resolved, its entry, and whether its disk has a seek
+    /// penalty, when it may be copied here.
+    fn item(&mut self, source: &Path, target: &Target) -> Option<(PathBuf, Entry, bool)> {
         let wsl = from_wsl(source);
         if !wsl && !self.local {
             return None;
@@ -669,7 +686,8 @@ impl Admit {
         if !absent(&target.real.join(name)) {
             return None;
         }
-        let real = self.real_folder(source.parent()?)?.join(name);
+        let (folder, seek) = self.real_folder(source.parent()?)?;
+        let real = folder.join(name);
         if arke_core::path::is_within(&target.real, &real) {
             return None;
         }
@@ -687,21 +705,28 @@ impl Admit {
         // A Linux special file is taken to be reported (see `Plan::add`): the engine never
         // finishes one.
         let kind_kept = !entry.is_link() || (wsl && entry.is_linux_special());
-        (kind_kept && encryption_kept).then_some((real, entry))
+        (kind_kept && encryption_kept).then_some((real, entry, seek))
     }
 
-    fn real_folder(&mut self, folder: &Path) -> Option<PathBuf> {
+    fn real_folder(&mut self, folder: &Path) -> Option<(PathBuf, bool)> {
         if let Some(known) = self.parents.get(folder) {
             return known.clone();
         }
         // A WSL folder as given, `\\?\UNC\`: Windows can't follow a Linux symlink, so a path it
-        // can list has none to resolve.
+        // can list has none to resolve. Its disk is the distro's own file, on a local drive the
+        // destination check has already measured, so it doesn't narrow the copy by itself.
         let real = if from_wsl(folder) {
-            Some(arke_core::path::verbatim(folder))
+            Some((arke_core::path::verbatim(folder), false))
         } else if local_letter(folder) {
-            real_path(folder).filter(|real| self.volumes.usable(real).is_some())
+            real_path(folder).and_then(|real| {
+                let seek = self.volumes.usable(&real)?.seek;
+                Some((real, seek))
+            })
         } else if on_share(folder) {
-            real_share_path(folder).filter(|real| self.volumes.usable(real).is_some())
+            real_share_path(folder).and_then(|real| {
+                let seek = self.volumes.usable(&real)?.seek;
+                Some((real, seek))
+            })
         } else {
             None
         };
@@ -794,10 +819,11 @@ pub(crate) fn volume_root(path: &Path) -> Option<PathBuf> {
     Some(PathBuf::from(root))
 }
 
-/// The volume mounted at `root` when it is a fixed or removable drive (and solid state, with
-/// `ssd_only`), or a share. A share isn't asked about seeks: what is behind it is the server's,
-/// and its writes wait on the network more than on its disks.
-fn read_volume(root: &Path, ssd_only: bool) -> Option<Volume> {
+/// The volume mounted at `root` when it is a fixed or removable drive, or a share. A share
+/// isn't asked about seeks: what is behind it is the server's, and its writes wait on the
+/// network more than on its disks. A local volume whose name can't be read counts as a disk
+/// with a seek penalty, as one whose penalty can't be read does: narrow, not refused.
+fn read_volume(root: &Path) -> Option<Volume> {
     let wide = HSTRING::from(root.as_os_str());
     // SAFETY: wide is NUL-terminated.
     let kind = unsafe { GetDriveTypeW(&wide) };
@@ -807,18 +833,20 @@ fn read_volume(root: &Path, ssd_only: bool) -> Option<Volume> {
     let mut flags = 0u32;
     // SAFETY: wide is NUL-terminated; the flags pointer is valid for the call.
     unsafe { GetVolumeInformationW(&wide, None, None, None, Some(&raw mut flags), None) }.ok()?;
-    if ssd_only && kind != DRIVE_REMOTE {
+    let seek = kind != DRIVE_REMOTE && {
         let mut name = [0u16; 64];
         // SAFETY: wide is NUL-terminated; the buffer and its length are passed together.
-        unsafe { GetVolumeNameForVolumeMountPointW(&wide, &mut name) }.ok()?;
-        let len = name.iter().position(|&c| c == 0)?;
-        if !solid_state(&String::from_utf16_lossy(&name[..len])) {
-            return None;
-        }
-    }
+        let named = unsafe { GetVolumeNameForVolumeMountPointW(&wide, &mut name) };
+        !named.is_ok_and(|()| {
+            name.iter()
+                .position(|&c| c == 0)
+                .is_some_and(|len| solid_state(&String::from_utf16_lossy(&name[..len])))
+        })
+    };
     Some(Volume {
         root: root.to_path_buf(),
         flags,
+        seek,
     })
 }
 
@@ -1040,6 +1068,7 @@ struct Mark {
 }
 
 /// How listing an item ended.
+#[derive(Clone, Copy)]
 enum Walk {
     Taken,
     /// The item goes to the engine; nothing of it stays in the plan.
@@ -1050,7 +1079,13 @@ enum Walk {
 impl Plan {
     /// Adds the item at `real` (links resolved) with everything in it, unless something in it
     /// leaves it to the engine. `wsl`: the item is in a WSL distro, where Linux special files are
-    /// noted to be reported instead.
+    /// noted to be reported instead. The tree is listed on `threads` threads (counted in `io`),
+    /// and nothing of it is copied until the listing is whole: a link or a stream that would be
+    /// lost deep in it still leaves the item to Windows untouched.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the item, where it goes, and how its tree is listed"
+    )]
     fn add(
         &mut self,
         index: usize,
@@ -1060,10 +1095,17 @@ impl Plan {
         entry: Entry,
         wsl: bool,
         cancel: &AtomicBool,
+        threads: usize,
+        io: &IoThreads,
     ) -> Walk {
         if wsl && entry.is_linux_special() {
             self.linux.push(real);
             return Walk::Taken;
+        }
+        // From WSL the engine can't copy the item at all, so streams the destination
+        // doesn't keep are left behind here rather than failing the whole item there.
+        if !target.streams && !wsl && holds_missed_streams(&real) {
+            return Walk::Engine;
         }
         let mark = self.mark();
         let items = mark.items;
@@ -1087,7 +1129,7 @@ impl Plan {
                 written: entry.written,
                 item: items,
             });
-            self.walk(folders, target.encrypts, wsl, cancel)
+            self.walk(folders, target, wsl, cancel, threads, io)
         } else {
             self.files.push(File {
                 folder: None,
@@ -1125,56 +1167,56 @@ impl Plan {
     }
 
     /// Lists the tree under the folder `root`, adding its folders and files (and, `wsl`, its
-    /// Linux special files to [`Self::linux`]).
-    fn walk(&mut self, root: usize, encrypts: bool, wsl: bool, cancel: &AtomicBool) -> Walk {
-        let mut pending = vec![root];
-        while let Some(at) = pending.pop() {
-            if cancel.load(Ordering::Relaxed) {
-                return Walk::Cancelled;
-            }
-            let (src, dst, depth, item) = {
-                let folder = &self.folders[at];
-                (
-                    folder.src.clone(),
-                    folder.dst.clone(),
-                    folder.depth,
-                    folder.item,
-                )
-            };
-            let Ok(entries) = list(&src) else {
-                return Walk::Engine;
-            };
-            for entry in entries {
-                if wsl && entry.is_linux_special() {
-                    self.linux.push(src.join(&entry.name));
-                    continue;
-                }
-                if entry.is_link() || (entry.encrypted() && !encrypts) {
-                    return Walk::Engine;
-                }
-                if entry.is_dir() {
-                    pending.push(self.folders.len());
-                    self.folders.push(Folder {
-                        src: src.join(&entry.name),
-                        dst: dst.join(&entry.name),
-                        parent: Some(at),
-                        depth: depth + 1,
-                        attributes: entry.attributes,
-                        written: entry.written,
-                        item,
+    /// Linux special files to [`Self::linux`]), on `threads` threads sharing a queue of folders
+    /// still to list. Each folder is listed outside the plan's lock; what it holds is added
+    /// under it, so a wide tree isn't walked one folder at a time while the copy waits. The
+    /// first thing that leaves the item to the engine (a link, encryption or a stream the
+    /// destination doesn't keep, a folder that can't be listed) stops the walk, and
+    /// [`Self::add`] takes the item back out of the plan.
+    fn walk(
+        &mut self,
+        root: usize,
+        target: &Target,
+        wsl: bool,
+        cancel: &AtomicBool,
+        threads: usize,
+        io: &IoThreads,
+    ) -> Walk {
+        // The plan is taken out so the listing threads can share it; it goes back whole,
+        // whatever the walk found, and `add` rewinds it when the item isn't taken.
+        let shared = WalkShared {
+            plan: Mutex::new(std::mem::take(self)),
+            queue: Mutex::new(WalkQueue {
+                pending: VecDeque::from([root]),
+                active: 0,
+                outcome: None,
+            }),
+            ready: Condvar::new(),
+        };
+        let workers = threads.max(1);
+        std::thread::scope(|scope| {
+            for _ in 1..workers {
+                let spawned = std::thread::Builder::new()
+                    .name("fast-copy-list".to_owned())
+                    .spawn_scoped(scope, || {
+                        let _entered = io.enter();
+                        below_normal();
+                        shared.list(target, wsl, cancel);
                     });
-                } else {
-                    self.bytes = self.bytes.saturating_add(entry.size);
-                    self.files.push(File {
-                        folder: Some(at),
-                        item,
-                        name: entry.name,
-                        size: entry.size,
-                    });
+                if let Err(err) = spawned {
+                    log::warn!("fast copy: no more listing threads: {err}");
+                    break;
                 }
             }
+            shared.list(target, wsl, cancel);
+        });
+        let outcome = shared.queue.into_inner().outcome;
+        *self = shared.plan.into_inner();
+        match outcome {
+            Some(outcome) => outcome,
+            None if cancel.load(Ordering::Relaxed) => Walk::Cancelled,
+            None => Walk::Taken,
         }
-        Walk::Taken
     }
 
     /// Bytes the copies take at least on the destination.
@@ -1274,16 +1316,18 @@ impl Plan {
         progress.work_in_bytes.store(true, Ordering::Relaxed);
         progress.work_total.store(self.work(), Ordering::Relaxed);
         for level in self.levels() {
-            parallel(&level, threads, io, |&at| self.make_folder(at, &state));
+            parallel(&level, threads, io, progress, |&at| {
+                self.make_folder(at, &state);
+            });
         }
-        parallel(&self.job_order(), threads, io, |&at| {
+        parallel(&self.job_order(), threads, io, progress, |&at| {
             self.copy_file(at, &state);
         });
         if !state.cancelled() {
             let made: Vec<usize> = (0..self.folders.len())
                 .filter(|&at| state.ready[at].load(Ordering::Relaxed))
                 .collect();
-            parallel(&made, threads, io, |&at| {
+            parallel(&made, threads, io, progress, |&at| {
                 let folder = &self.folders[at];
                 if let Err(err) = stamp(&folder.dst, folder.written) {
                     log::debug!(
@@ -1343,7 +1387,6 @@ impl Plan {
     }
 
     fn make_folder(&self, at: usize, state: &State<'_>) {
-        state.progress.wait_if_paused();
         if state.stopped() {
             return;
         }
@@ -1371,8 +1414,6 @@ impl Plan {
     }
 
     fn copy_file(&self, at: usize, state: &State<'_>) {
-        // Paused: no new file starts (the files under way stop at their next chunk).
-        state.progress.wait_if_paused();
         if state.stopped() {
             return;
         }
@@ -1416,6 +1457,153 @@ impl Plan {
             }
         }
     }
+}
+
+/// The folders of one tree still to list, and how the walk ended once it has.
+struct WalkQueue {
+    pending: VecDeque<usize>,
+    /// Folders being listed now: the walk is done when none is pending and none is active.
+    active: usize,
+    /// `Engine` or `Cancelled`, once either is known; listing stops there.
+    outcome: Option<Walk>,
+}
+
+/// What the listing threads of one tree share ([`Plan::walk`]).
+struct WalkShared {
+    plan: Mutex<Plan>,
+    queue: Mutex<WalkQueue>,
+    ready: Condvar,
+}
+
+impl WalkShared {
+    /// Lists folders from the queue until it is empty, the walk is settled, or cancel is
+    /// pressed. One of the copy's threads; the others run the same.
+    fn list(&self, target: &Target, wsl: bool, cancel: &AtomicBool) {
+        loop {
+            let at = {
+                let mut queue = self.queue.lock();
+                loop {
+                    if queue.outcome.is_some() {
+                        return;
+                    }
+                    if cancel.load(Ordering::Relaxed) {
+                        queue.outcome = Some(Walk::Cancelled);
+                        self.ready.notify_all();
+                        return;
+                    }
+                    if let Some(at) = queue.pending.pop_front() {
+                        queue.active += 1;
+                        break at;
+                    }
+                    if queue.active == 0 {
+                        self.ready.notify_all();
+                        return;
+                    }
+                    // Timed, so a cancel pressed while every folder is being listed is
+                    // still seen by the threads waiting for more.
+                    let _ = self
+                        .ready
+                        .wait_for(&mut queue, std::time::Duration::from_millis(50));
+                }
+            };
+            let outcome = self.list_one(at, target, wsl, cancel);
+            let mut queue = self.queue.lock();
+            queue.active -= 1;
+            if outcome.is_some() && queue.outcome.is_none() {
+                queue.outcome = outcome;
+            }
+            self.ready.notify_all();
+            if queue.outcome.is_some() {
+                return;
+            }
+        }
+    }
+
+    /// Lists the folder `at` in the plan and adds what it holds; what settled the walk, when
+    /// something in it leaves the item to the engine or cancel is pressed.
+    fn list_one(&self, at: usize, target: &Target, wsl: bool, cancel: &AtomicBool) -> Option<Walk> {
+        // A folder listing is I/O like a file copy, and counts against the same budget, so
+        // copies running together don't each walk a tree at full width on one drive.
+        let Some(_permit) = Permit::acquire(cancel) else {
+            return Some(Walk::Cancelled);
+        };
+        let (src, dst, depth, item) = {
+            let plan = self.plan.lock();
+            let folder = &plan.folders[at];
+            (
+                folder.src.clone(),
+                folder.dst.clone(),
+                folder.depth,
+                folder.item,
+            )
+        };
+        let Ok(entries) = list(&src) else {
+            return Some(Walk::Engine);
+        };
+        // Checked before anything is added, so a settled walk adds nothing more.
+        let mut folders = Vec::new();
+        let mut files = Vec::new();
+        let mut linux = Vec::new();
+        let mut bytes = 0u64;
+        for entry in entries {
+            if cancel.load(Ordering::Relaxed) {
+                return Some(Walk::Cancelled);
+            }
+            if wsl && entry.is_linux_special() {
+                linux.push(src.join(&entry.name));
+                continue;
+            }
+            if entry.is_link() || (entry.encrypted() && !target.encrypts) {
+                return Some(Walk::Engine);
+            }
+            if !target.streams && !wsl && holds_missed_streams(&src.join(&entry.name)) {
+                return Some(Walk::Engine);
+            }
+            if entry.is_dir() {
+                folders.push(Folder {
+                    src: src.join(&entry.name),
+                    dst: dst.join(&entry.name),
+                    parent: Some(at),
+                    depth: depth + 1,
+                    attributes: entry.attributes,
+                    written: entry.written,
+                    item,
+                });
+            } else {
+                bytes = bytes.saturating_add(entry.size);
+                files.push(File {
+                    folder: Some(at),
+                    item,
+                    name: entry.name,
+                    size: entry.size,
+                });
+            }
+        }
+        let mut plan = self.plan.lock();
+        plan.bytes = plan.bytes.saturating_add(bytes);
+        plan.files.extend(files);
+        plan.linux.extend(linux);
+        let first = plan.folders.len();
+        plan.folders.extend(folders);
+        let added: Vec<usize> = (first..plan.folders.len()).collect();
+        drop(plan);
+        if !added.is_empty() {
+            self.queue.lock().pending.extend(added);
+            self.ready.notify_all();
+        }
+        None
+    }
+}
+
+/// Whether the item at `path` (`\\?\`) holds alternate data streams that would be missed where
+/// none are kept: any but the mark of the web, which Explorer drops without a word. `true`
+/// when that can't be read, so the item stays with Windows, which asks.
+fn holds_missed_streams(path: &Path) -> bool {
+    !named_streams(path).is_ok_and(|names| {
+        names
+            .iter()
+            .all(|name| name.eq_ignore_ascii_case("Zone.Identifier"))
+    })
 }
 
 /// A file or folder that failed.
@@ -1518,12 +1706,31 @@ fn linux_special_failure(path: &Path) -> ItemFailure {
 
 /// Runs `work` on each of `items`, on up to `threads` threads (this one included), each taking
 /// the next item when it is done with one. The threads it starts are counted in `io` while they
-/// work (this one is already).
-fn parallel<T: Sync>(items: &[T], threads: usize, io: &IoThreads, work: impl Fn(&T) + Sync) {
+/// work (this one is already) and run below normal priority, so folder work stays responsive
+/// while a copy runs. Each item also takes a place in the shared [`Budget`] first: copies
+/// running together share [`TOTAL_THREADS`] places instead of each filling the drive, and an
+/// item whose operation is cancelled while it waits for a place is skipped.
+fn parallel<T: Sync>(
+    items: &[T],
+    threads: usize,
+    io: &IoThreads,
+    progress: &OpProgress,
+    work: impl Fn(&T) + Sync,
+) {
     let counter = AtomicUsize::new(0);
     let (next, work) = (&counter, &work);
     let run = move || {
         while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+            // Paused before taking a place, so a paused copy holds none of the budget
+            // another copy could be using. A big file already under way waits in its
+            // progress callback, holding its one place.
+            progress.wait_if_paused();
+            if progress.cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            let Some(_permit) = Permit::acquire(&progress.cancel) else {
+                return;
+            };
             work(item);
         }
     };
@@ -1538,6 +1745,7 @@ fn parallel<T: Sync>(items: &[T], threads: usize, io: &IoThreads, work: impl Fn(
                 .name("fast-copy".to_owned())
                 .spawn_scoped(scope, move || {
                     let _entered = io.enter();
+                    below_normal();
                     run();
                 });
             if let Err(err) = spawned {
@@ -1549,18 +1757,124 @@ fn parallel<T: Sync>(items: &[T], threads: usize, io: &IoThreads, work: impl Fn(
     });
 }
 
-fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
-        .min(MAX_THREADS)
+/// This thread below normal priority, so a copy gives way to the folder work around it. The
+/// threads it is set on are the copy's own and end with it; a refusal is only a hint lost.
+fn below_normal() {
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+    };
+    // SAFETY: GetCurrentThread returns a pseudo handle that needs no closing.
+    let thread = unsafe { GetCurrentThread() };
+    // SAFETY: thread is this thread's pseudo handle; only this thread changes.
+    if let Err(err) = unsafe { SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL) } {
+        log::debug!("fast copy: could not lower a worker's priority: {err}");
+    }
 }
 
-/// The threads of a copy that may copy `local` at once: fewer when an end is on the `network`.
-const fn threads_for(network: bool, local: usize) -> usize {
-    if network && local > NETWORK_THREADS {
-        NETWORK_THREADS
+/// The calling thread below normal priority until dropped, for the operation thread a copy
+/// runs on: it lists and copies alongside the workers, and may be a thread other work reuses
+/// afterwards, so its priority goes back to what it was. Not `Send`: the priority is the
+/// thread's own.
+struct LoweredPriority(Option<i32>, std::marker::PhantomData<*const ()>);
+
+impl LoweredPriority {
+    fn begin() -> Self {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        // SAFETY: a pseudo handle for this thread, valid while it runs; nothing to close.
+        let this = unsafe { GetCurrentThread() };
+        // SAFETY: `this` is the calling thread's pseudo handle.
+        let was = unsafe { GetThreadPriority(this) };
+        // THREAD_PRIORITY_ERROR_RETURN: the priority couldn't be read, so nothing is changed
+        // that couldn't be put back. Already below normal is left as it is.
+        if was == 32767 || was <= THREAD_PRIORITY_BELOW_NORMAL.0 {
+            return Self(None, std::marker::PhantomData);
+        }
+        // SAFETY: as above; only this thread changes.
+        let lowered = unsafe { SetThreadPriority(this, THREAD_PRIORITY_BELOW_NORMAL) }.is_ok();
+        Self(lowered.then_some(was), std::marker::PhantomData)
+    }
+}
+
+impl Drop for LoweredPriority {
+    fn drop(&mut self) {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY,
+        };
+        if let Some(was) = self.0 {
+            // SAFETY: a pseudo handle for this thread; the guard isn't sent elsewhere, so
+            // this is the thread that was lowered.
+            let this = unsafe { GetCurrentThread() };
+            // SAFETY: as above; only this thread changes, back to what it was.
+            let _ = unsafe { SetThreadPriority(this, THREAD_PRIORITY(was)) };
+        }
+    }
+}
+
+/// How many places are taken in a [`Budget`], and the wait for one to free.
+struct Budget {
+    taken: Mutex<usize>,
+    freed: Condvar,
+    cap: usize,
+}
+
+impl Budget {
+    const fn new(cap: usize) -> Self {
+        Self {
+            taken: Mutex::new(0),
+            freed: Condvar::new(),
+            cap,
+        }
+    }
+
+    /// A place, once one is free; `None` when `cancel` is pressed while waiting.
+    fn acquire(&self, cancel: &AtomicBool) -> Option<Permit<'_>> {
+        let mut taken = self.taken.lock();
+        loop {
+            if *taken < self.cap {
+                *taken += 1;
+                return Some(Permit(self));
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            // Timed, so a cancel pressed while every place is held is still seen.
+            let _ = self
+                .freed
+                .wait_for(&mut taken, std::time::Duration::from_millis(50));
+        }
+    }
+}
+
+/// One place in a [`Budget`], given back when dropped.
+struct Permit<'a>(&'a Budget);
+
+impl Permit<'_> {
+    /// A place in the budget every copy shares ([`TOTAL_THREADS`]).
+    fn acquire(cancel: &AtomicBool) -> Option<Permit<'static>> {
+        static BUDGET: Budget = Budget::new(TOTAL_THREADS);
+        BUDGET.acquire(cancel)
+    }
+}
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        *self.0.taken.lock() -= 1;
+        self.0.freed.notify_one();
+    }
+}
+
+/// The threads of one copy: [`MAX_THREADS`] however many cores the machine has, fewer when an
+/// end is on a disk with a seek penalty (`seek`), and one for what the engine already failed
+/// on (`one_at_a_time`, paths past `MAX_PATH`).
+const fn threads_for(seek: bool, one_at_a_time: bool) -> usize {
+    if one_at_a_time {
+        1
+    } else if seek {
+        SEEK_THREADS
     } else {
-        local
+        MAX_THREADS
     }
 }
 
@@ -2095,7 +2409,7 @@ mod tests {
     /// Copies with the fast path, on whatever disk %TEMP% is on.
     fn fast(sources: &[PathBuf], dest: &Path) -> (Copied, OpProgress) {
         let progress = OpProgress::default();
-        let copied = copy_with(sources, dest, &progress, false, true);
+        let copied = copy_with(sources, dest, &progress, true);
         (copied, progress)
     }
 
@@ -2174,13 +2488,32 @@ mod tests {
         assert!(!on_share(Path::new("relative.txt")));
     }
 
-    /// A copy with an end on a share runs at most four files at once; a local one keeps its count.
+    /// Every copy runs eight wide, a share included, however many cores the machine has; a disk
+    /// with a seek penalty narrows it instead of refusing it, and what the engine already
+    /// failed on goes one at a time.
     #[test]
-    fn network_copies_run_at_most_four_at_once() {
-        assert_eq!(threads_for(true, 8), NETWORK_THREADS);
-        assert_eq!(threads_for(true, 2), 2, "fewer cores than that");
-        assert_eq!(threads_for(false, 8), 8);
-        assert_eq!(threads_for(false, 1), 1);
+    fn copies_run_eight_wide_unless_a_disk_seeks() {
+        assert_eq!(threads_for(false, false), MAX_THREADS);
+        assert_eq!(threads_for(true, false), SEEK_THREADS);
+        assert_eq!(threads_for(false, true), 1);
+        assert_eq!(threads_for(true, true), 1);
+    }
+
+    /// Copies running together share one budget: a place is only given once another is given
+    /// back, and waiting for one ends with cancel instead of hanging the operation.
+    #[test]
+    fn copies_share_one_budget_of_places() {
+        let budget = Budget::new(2);
+        let never = AtomicBool::new(false);
+        let cancelled = AtomicBool::new(true);
+        let first = budget.acquire(&never).unwrap();
+        let _second = budget.acquire(&never).unwrap();
+        assert!(
+            budget.acquire(&cancelled).is_none(),
+            "full, and cancelled while waiting"
+        );
+        drop(first);
+        assert!(budget.acquire(&never).is_some(), "a place was given back");
     }
 
     /// Files already compressed don't ask for SMB compression; the rest, without an extension
@@ -2301,6 +2634,8 @@ mod tests {
         let target = Target {
             real: PathBuf::from(r"\\?\C:\dest"),
             encrypts: true,
+            streams: true,
+            seek: false,
             free: u64::MAX,
         };
         let never = AtomicBool::new(false);
@@ -2314,6 +2649,8 @@ mod tests {
             entry("link", ATTR_REPARSE_POINT, 0xA000_001D),
             true,
             &never,
+            MAX_THREADS,
+            &IoThreads::default(),
         );
         assert!(matches!(walked, Walk::Taken));
         assert!(
@@ -2336,6 +2673,8 @@ mod tests {
             entry("a.txt", 0x80, 0),
             true,
             &never,
+            MAX_THREADS,
+            &IoThreads::default(),
         );
         assert!(matches!(file, Walk::Taken));
         assert_eq!(plan.files.len(), 1, "a plain file from WSL is copied");
@@ -2389,13 +2728,7 @@ mod tests {
         let sb = Scratch::new("off");
         let file = sb.file("a.txt", b"a");
         let progress = OpProgress::default();
-        let copied = copy_with(
-            std::slice::from_ref(&file),
-            &sb.dst(""),
-            &progress,
-            false,
-            false,
-        );
+        let copied = copy_with(std::slice::from_ref(&file), &sb.dst(""), &progress, false);
         assert_eq!(copied.rest, [(0, file)]);
         assert!(copied.made.is_empty() && copied.failed.is_empty());
         assert!(!sb.dst("a.txt").exists());
@@ -2444,6 +2777,8 @@ mod tests {
         let target = Target {
             real: real_path(&dest).unwrap(),
             encrypts: true,
+            streams: true,
+            seek: false,
             free: u64::MAX,
         };
         // Asks for both flags, where this Windows and this disk take them: small files that say
@@ -2456,7 +2791,17 @@ mod tests {
         for (index, source) in sources.iter().enumerate() {
             let real = real_path(source).unwrap();
             let entry = find_one(&real).unwrap();
-            let walked = plan.add(index, real, &dest, &target, entry, false, &never);
+            let walked = plan.add(
+                index,
+                real,
+                &dest,
+                &target,
+                entry,
+                false,
+                &never,
+                MAX_THREADS,
+                &IoThreads::default(),
+            );
             assert!(matches!(walked, Walk::Taken));
         }
         for file in &mut plan.files {
@@ -2604,13 +2949,7 @@ mod tests {
         let source = sb.file(r"tree\a.txt", b"a");
         let progress = OpProgress::default();
         progress.cancel.store(true, Ordering::Relaxed);
-        let copied = copy_with(
-            &[sb.src("tree"), source],
-            &sb.dst(""),
-            &progress,
-            false,
-            true,
-        );
+        let copied = copy_with(&[sb.src("tree"), source], &sb.dst(""), &progress, true);
         assert!(copied.cancelled);
         assert!(copied.made.is_empty() && copied.rest.is_empty());
         assert_eq!(fs::read_dir(sb.dst("")).unwrap().count(), 0);
@@ -2689,6 +3028,49 @@ mod tests {
         fs::write(stream(":note"), b"mine").unwrap();
         assert!(holds("tree") && holds(r"tree\in\a.txt"));
         assert!(holds("missing"), "what can't be read may hold some");
+    }
+
+    /// A destination that keeps no streams (FAT, exFAT) still takes an item holding none, and
+    /// leaves one holding a stream to Windows, which asks, instead of dropping it quietly. The
+    /// mark of the web doesn't count, as Explorer drops it without a word.
+    #[test]
+    fn a_destination_without_streams_takes_only_items_holding_none() {
+        let sb = Scratch::new("nostreams");
+        sb.file(r"plain\a.txt", b"a");
+        let marked = sb.file(r"marked\b.txt", b"b");
+        fs::write(
+            format!("{}:Zone.Identifier", marked.display()),
+            b"[ZoneTransfer]",
+        )
+        .unwrap();
+        let streamed = sb.file(r"streamed\c.txt", b"c");
+        fs::write(format!("{}:note", streamed.display()), b"mine").unwrap();
+        let target = Target {
+            real: real_path(&sb.dst("")).unwrap(),
+            encrypts: true,
+            streams: false,
+            seek: false,
+            free: u64::MAX,
+        };
+        let never = AtomicBool::new(false);
+        for (name, taken) in [("plain", true), ("marked", true), ("streamed", false)] {
+            let mut plan = Plan::default();
+            let real = real_path(&sb.src(name)).unwrap();
+            let entry = find_one(&real).unwrap();
+            let walked = plan.add(
+                0,
+                real,
+                &sb.dst(""),
+                &target,
+                entry,
+                false,
+                &never,
+                MAX_THREADS,
+                &IoThreads::default(),
+            );
+            assert_eq!(matches!(walked, Walk::Taken), taken, "{name}");
+            assert_eq!(plan.files.len(), usize::from(taken), "{name}");
+        }
     }
 
     /// #2228: a folder whose extended attributes the destination doesn't keep is made without them,
@@ -2908,7 +3290,7 @@ mod tests {
         fs::create_dir_all(&dest).unwrap();
         let progress = OpProgress::default();
         let started = std::time::Instant::now();
-        let copied = copy_with(&[sb.src("net")], &dest, &progress, true, true);
+        let copied = copy_with(&[sb.src("net")], &dest, &progress, true);
         let took = started.elapsed();
         eprintln!(
             "fast copy to {}: {took:?} ({} made, {} left to Windows, {} failed)",
@@ -2920,7 +3302,7 @@ mod tests {
         let landed = snapshot(&dest.join("net"));
         // And back from the share to a local drive.
         let started = std::time::Instant::now();
-        let back = copy_with(&[dest.join("net")], &sb.dst(""), &progress, true, true);
+        let back = copy_with(&[dest.join("net")], &sb.dst(""), &progress, true);
         eprintln!(
             "fast copy from the share: {:?} ({} made, {} left to Windows, {} failed)",
             started.elapsed(),
@@ -3053,7 +3435,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(800));
                 progress.cancel.store(true, Ordering::Relaxed);
             });
-            let copied = copy_with(&[sb.src("in")], &sb.dst(""), &progress, false, true);
+            let copied = copy_with(&[sb.src("in")], &sb.dst(""), &progress, true);
             let took = started.elapsed();
             assert!(copied.cancelled || !copied.failed.is_empty(), "{copied:?}");
             drop(release);

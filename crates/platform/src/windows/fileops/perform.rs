@@ -766,7 +766,7 @@ mod tests {
         fn copy(&self, sources: Vec<PathBuf>, engine: &mut Engine<'_>) -> Ran {
             let dest = self.1.join("dst");
             let progress = OpProgress::default();
-            let fast = fast_copy::copy_with(&sources, &dest, &progress, false, true);
+            let fast = fast_copy::copy_with(&sources, &dest, &progress, true);
             let op = SettledOp::unchecked(FileOp::Copy {
                 sources,
                 dest: dest.clone(),
