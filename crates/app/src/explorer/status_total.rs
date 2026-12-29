@@ -9,7 +9,9 @@
 //! - The files directly in the folder come first, from the listing ("12 KB in files").
 //! - With subfolders, "Calculating…" follows, then the total with everything below ("3.4 GB with
 //!   subfolders"). A folder with none has no second number.
-//! - Leaving the folder, or searching, hides it again, and stops the walk.
+//! - Leaving the folder, or searching, hides it again, and stops the walk. Refreshing the
+//!   folder (F5) measures it again once the new listing is in: the files from that listing,
+//!   and the total walked anew without the cache.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,6 +36,9 @@ pub(super) struct StatusTotal {
 struct Shown {
     /// The folder it was asked in.
     dir: PathBuf,
+    /// The listing it was measured from: a new listing of the same folder (F5) is measured
+    /// again ([`Explorer::sync_status_total`]).
+    generation: arke_core::Gen,
     request: u64,
     /// Size of the files directly in the folder, from its listing.
     files: u64,
@@ -64,6 +69,13 @@ impl Explorer {
             cx.notify();
             return;
         }
+        self.measure_status_total(false, cx);
+    }
+
+    /// Measures the folder shown, from its listing, and shows it in the row. With `fresh`
+    /// (the folder was refreshed) the total is walked again without the cache; replacing what
+    /// was shown stops its walk.
+    fn measure_status_total(&mut self, fresh: bool, cx: &mut Context<Self>) {
         if !self.status_total_available() {
             return;
         }
@@ -78,24 +90,26 @@ impl Explorer {
             .sum();
         let has_folders = model.entries.iter().any(|e| e.kind == EntryKind::Dir);
         let dir = model.path.clone();
+        let generation = model.generation;
         self.status_total.requests += 1;
         let request = self.status_total.requests;
         let (total, walk) = if has_folders {
             let tx = self.events_tx.clone();
-            let walk = TotalWalk::start(
-                dir.clone(),
-                Arc::clone(&self.services.fs),
-                cx,
-                move |bytes| {
-                    let _ = tx.send(AppEvent::StatusFolderTotal { request, bytes });
-                },
-            );
+            let done = move |bytes| {
+                let _ = tx.send(AppEvent::StatusFolderTotal { request, bytes });
+            };
+            let walk = if fresh {
+                TotalWalk::start_again(dir.clone(), Arc::clone(&self.services.fs), cx, done)
+            } else {
+                TotalWalk::start(dir.clone(), Arc::clone(&self.services.fs), cx, done)
+            };
             (Total::Calculating, Some(walk))
         } else {
             (Total::Known(files), None)
         };
         self.status_total.shown = Some(Shown {
             dir,
+            generation,
             request,
             files,
             has_folders,
@@ -124,8 +138,10 @@ impl Explorer {
         }
     }
 
-    /// Before each render: leaving the folder, or searching, takes the size off the row.
-    pub(super) fn sync_status_total(&mut self) {
+    /// Before each render: leaving the folder, or searching, takes the size off the row. The
+    /// same folder listed anew (F5) is measured again from the new listing, once it is in;
+    /// until then the old size stays, as the list's folder sizes do.
+    pub(super) fn sync_status_total(&mut self, cx: &mut Context<Self>) {
         let here = self.model.as_ref().map(|m| m.path.as_path());
         if self
             .status_total
@@ -134,6 +150,15 @@ impl Explorer {
             .is_some_and(|s| self.search.mode || Some(s.dir.as_path()) != here)
         {
             self.status_total.shown = None;
+            return;
+        }
+        let relisted = self.status_total.shown.as_ref().is_some_and(|s| {
+            self.model
+                .as_ref()
+                .is_some_and(|m| m.complete && m.generation != s.generation)
+        });
+        if relisted {
+            self.measure_status_total(true, cx);
         }
     }
 

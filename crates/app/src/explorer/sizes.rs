@@ -39,7 +39,8 @@
 //!   through [`TotalWalk`]: the same cache and turns, one walk for the one folder, stopped
 //!   when it is no longer wanted. The status row's is asked for by a click; with the setting off
 //!   so is the preview pane's, and so are selected folders' sizes the selection's total leaves
-//!   out (#991, `asked_sizes.rs`).
+//!   out (#991, `asked_sizes.rs`). One already shown is walked again on F5, without the cache,
+//!   like the list's sizes.
 //! - Sorting by size uses these values for folders (`Explorer::ensure_sorted`); any change bumps
 //!   `rev` so the list re-sorts.
 
@@ -507,14 +508,22 @@ impl SharedSizes {
     /// The total size of the folder `path`, for a place that shows one folder's size (the preview
     /// pane, the status row). A size in the cache that is still good is used as it is; otherwise
     /// the folder is walked (in its disk's turn, like the list's) and the totals found on the way
-    /// are kept for the list. `None` if cancelled or the folder can't be read. Background thread.
-    fn total_of(self: &Arc<Self>, fs: &dyn Fs, path: &Path, cancel: &AtomicBool) -> Option<u64> {
+    /// are kept for the list. With `fresh` (F5) nothing in the cache is used: the whole folder is
+    /// walked again, as the list's sizes are. `None` if cancelled or the folder can't be read.
+    /// Background thread.
+    fn total_of(
+        self: &Arc<Self>,
+        fs: &dyn Fs,
+        path: &Path,
+        cancel: &AtomicBool,
+        fresh: bool,
+    ) -> Option<u64> {
         // The folder's own time, as its parent lists it, which the cache compares.
         let modified = fs.stat(path).ok().and_then(|e| e.modified);
-        if let Some(bytes) = self.reusable(path, modified) {
+        if !fresh && let Some(bytes) = self.reusable(path, modified) {
             return Some(bytes);
         }
-        self.walk(fs, path, modified, true, cancel)
+        self.walk(fs, path, modified, !fresh, cancel)
             .map(|size| size.bytes)
     }
 
@@ -625,6 +634,26 @@ impl TotalWalk {
         cx: &mut App,
         done: impl FnOnce(Option<u64>) + Send + 'static,
     ) -> Self {
+        Self::start_fresh(path, fs, cx, false, done)
+    }
+
+    /// [`Self::start`], walking the whole folder again without the cache (F5).
+    pub(super) fn start_again(
+        path: PathBuf,
+        fs: Arc<dyn Fs>,
+        cx: &mut App,
+        done: impl FnOnce(Option<u64>) + Send + 'static,
+    ) -> Self {
+        Self::start_fresh(path, fs, cx, true, done)
+    }
+
+    fn start_fresh(
+        path: PathBuf,
+        fs: Arc<dyn Fs>,
+        cx: &mut App,
+        fresh: bool,
+        done: impl FnOnce(Option<u64>) + Send + 'static,
+    ) -> Self {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut walk = Self {
             cancel: Arc::clone(&cancel),
@@ -644,7 +673,7 @@ impl TotalWalk {
             // Not in tests, as the list's workers (see `start_size_worker`).
             #[cfg(not(test))]
             crate::platform::sys::lower_io_priority();
-            let bytes = shared.total_of(&*fs, &path, &cancel);
+            let bytes = shared.total_of(&*fs, &path, &cancel, fresh);
             done(bytes);
         });
         walk
@@ -693,6 +722,26 @@ impl TotalWalk {
         cx: &mut App,
         each: impl Fn(PathBuf, Option<u64>) + Send + 'static,
     ) -> Self {
+        Self::start_each_fresh(paths, fs, cx, false, each)
+    }
+
+    /// [`Self::start_each`], walking each folder again without the cache (F5).
+    pub(super) fn start_each_again(
+        paths: Vec<PathBuf>,
+        fs: Arc<dyn Fs>,
+        cx: &mut App,
+        each: impl Fn(PathBuf, Option<u64>) + Send + 'static,
+    ) -> Self {
+        Self::start_each_fresh(paths, fs, cx, true, each)
+    }
+
+    fn start_each_fresh(
+        paths: Vec<PathBuf>,
+        fs: Arc<dyn Fs>,
+        cx: &mut App,
+        fresh: bool,
+        each: impl Fn(PathBuf, Option<u64>) + Send + 'static,
+    ) -> Self {
         let cancel = Arc::new(AtomicBool::new(false));
         let shared = shared(cx);
         let walk = Self {
@@ -711,7 +760,7 @@ impl TotalWalk {
                 } else if off_disk(&path) {
                     None
                 } else {
-                    shared.total_of(&*fs, &path, &cancel)
+                    shared.total_of(&*fs, &path, &cancel, fresh)
                 };
                 if cancel.load(Ordering::Relaxed) {
                     return;

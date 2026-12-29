@@ -7,7 +7,8 @@
 //! walk. Either way it stops as soon as the preview moves to another item or goes, and the
 //! details say "Calculating…" meanwhile. It is the list's own walk (`explorer/sizes.rs`): a size
 //! computed there in the last few minutes is used at once, and what this finds on the way is
-//! kept for the list.
+//! kept for the list. Refreshing the folder (F5) walks a size already shown again, without
+//! the cache; one still waiting to be asked for stays waiting.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,7 +35,7 @@ impl PreviewPane {
     /// sizes" off, looks for one already known.
     pub(super) fn start_folder_total(&mut self, cx: &mut gpui::Context<Self>) {
         if enabled(cx) {
-            self.walk_folder_total(cx);
+            self.walk_folder_total(false, cx);
             return;
         }
         let Some(preview) = self.folder_preview() else {
@@ -62,26 +63,48 @@ impl PreviewPane {
     /// "Calculate" in the size row: works out the folder's size.
     pub(super) fn ask_folder_total(&mut self, cx: &mut gpui::Context<Self>) {
         if self.folder_total() == Some(Total::Ask) {
-            self.walk_folder_total(cx);
+            self.walk_folder_total(false, cx);
             cx.notify();
         }
     }
 
-    fn walk_folder_total(&mut self, cx: &mut gpui::Context<Self>) {
+    /// The folder shown was refreshed (F5): a size already worked out, or being worked out, is
+    /// walked again without the cache. One still waiting to be asked for is not walked.
+    pub(in crate::explorer) fn refresh_folder_total(&mut self, cx: &mut gpui::Context<Self>) {
+        if matches!(
+            self.folder_total(),
+            Some(Total::Known(_) | Total::Calculating | Total::Unknown)
+        ) {
+            self.walk_folder_total(true, cx);
+            cx.notify();
+        }
+    }
+
+    fn walk_folder_total(&mut self, fresh: bool, cx: &mut gpui::Context<Self>) {
         let Some(preview) = self.folder_preview() else {
             return;
         };
         let generation = self.previewer.generation;
         let tx = self.events_tx.clone();
-        let walk = TotalWalk::start(
-            preview.path.clone(),
-            Arc::clone(&self.services.fs),
-            cx,
-            move |bytes| {
-                let total = Total::found(bytes);
-                let _ = tx.send(AppEvent::PreviewFolderTotal { generation, total });
-            },
-        );
+        let done = move |bytes| {
+            let total = Total::found(bytes);
+            let _ = tx.send(AppEvent::PreviewFolderTotal { generation, total });
+        };
+        let walk = if fresh {
+            TotalWalk::start_again(
+                preview.path.clone(),
+                Arc::clone(&self.services.fs),
+                cx,
+                done,
+            )
+        } else {
+            TotalWalk::start(
+                preview.path.clone(),
+                Arc::clone(&self.services.fs),
+                cx,
+                done,
+            )
+        };
         // Replacing the old state stops its walk.
         self.previewer.folder_total = FolderTotal {
             generation,

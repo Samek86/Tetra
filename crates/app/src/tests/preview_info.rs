@@ -846,4 +846,9 @@ fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
     // finished), so it shows without asking.
     cx.simulate_keystrokes("up");
     wait_info(cx, &size, &arke_core::format::format_size(1005));
+    // F5 measures it again, without the cache: a file added deep inside, unseen by a watcher,
+    // shows in the size with no new click.
+    fs.add_file(&sub, "c.bin", 500);
+    cx.simulate_keystrokes("f5");
+    wait_info(cx, &size, &arke_core::format::format_size(1505));
 }

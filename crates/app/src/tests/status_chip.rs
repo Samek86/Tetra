@@ -282,7 +282,7 @@ fn the_preview_and_the_row_share_the_sizes_asked_for(cx: &mut TestAppContext) {
     fs.insert_dir(Path::new(DIR).join("sub"), vec![file("x.bin", 100)]);
     fs.insert_many(OTHER, 2);
     // Opened elsewhere: the list would work out (and remember) the sizes until they are off.
-    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), OTHER);
+    let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), OTHER);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "elsewhere", loaded(OTHER));
     cx.update(|_, cx| {
@@ -331,10 +331,14 @@ fn the_preview_and_the_row_share_the_sizes_asked_for(cx: &mut TestAppContext) {
     select(cx, &view, &["big", "sub", "a.txt"]);
     let totals = view.read_with(cx, |v, _| v.selection_totals()).unwrap();
     assert_eq!((totals.size, totals.uncounted_dirs), (Some(1112), 0));
-    // F5 forgets them.
+    // F5 measures the ones already asked for again, without the cache: a change deep inside
+    // that no watcher saw shows in their sizes, with no new click.
+    fs.add_file(&Path::new(DIR).join("big"), "y.bin", 1500);
+    fs.add_file(&Path::new(DIR).join("sub"), "x.bin", 200);
     cx.simulate_keystrokes("f5");
-    settle(cx);
-    assert!(view.read_with(cx, |v, _| !known(v, "big", 1000)));
+    wait_until(cx, &view, "measured again after F5", |v| {
+        known(v, "big", 1500) && known(v, "sub", 200)
+    });
 }
 
 /// Settings › Files and folders hides the row and the list takes its room; turned on again it
@@ -502,9 +506,9 @@ fn wait_row(cx: &mut VisualTestContext, what: &str, ok: impl Fn(&str) -> bool) -
 }
 
 /// A click on the item count shows the folder's size (#775): its files first, "Calculating…"
-/// while the subfolders are walked in the background, then the total with them. Another click
-/// hides it, and so does leaving the folder. Nothing shows until asked for, so listing costs
-/// nothing more.
+/// while the subfolders are walked in the background, then the total with them. F5 measures it
+/// again. Another click hides it, and so does leaving the folder. Nothing shows until asked
+/// for, so listing costs nothing more.
 #[gpui::test]
 fn a_click_on_the_count_shows_the_folders_size(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -539,6 +543,18 @@ fn a_click_on_the_count_shows_the_folders_size(cx: &mut TestAppContext) {
         fs.read_dir_calls() > reads,
         "the subfolders were walked on the click, not before"
     );
+
+    // F5 measures the folder again: a file added here and one deep inside, neither seen by a
+    // watcher, show in the files' size and in the total, with no new click.
+    fs.add_file(Path::new(DIR), "c.txt", 8);
+    fs.add_file(&sub, "more.bin", 500);
+    cx.simulate_keystrokes("f5");
+    let files = t!("info.size_files", size = format_size(50));
+    let total = t!("info.size_total", size = format_size(1550));
+    let text = wait_row(cx, "measured again after F5", |t| {
+        t.contains(&*files) && t.contains(&*total)
+    });
+    assert!(text.starts_with("4 items"), "{text:?}");
 
     // Another click hides it again.
     let count = bounds(cx, "status-row-info").center();

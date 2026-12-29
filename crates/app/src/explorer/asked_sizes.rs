@@ -9,7 +9,8 @@
 //!
 //! - A size the preview pane was asked for (`preview/folder_total.rs`) joins them, and the pane
 //!   takes over the ones worked out here.
-//! - Leaving the folder, searching or F5 forgets them and stops the walk.
+//! - Leaving the folder or searching forgets them and stops the walk. F5 walks the ones already
+//!   asked for again, without the cache, so what is shown is measured anew.
 //! - A folder that couldn't be read isn't offered again in that folder.
 
 use std::collections::HashMap;
@@ -183,14 +184,49 @@ impl Explorer {
         cx.notify();
     }
 
-    /// F5: the asked sizes go, also from the cache, so neither the list nor the preview pane
-    /// takes them up again without a new walk.
+    /// F5: the folders whose sizes were asked for are walked again, without the cache, and
+    /// their old sizes go out of date in it meanwhile, so neither the list nor the preview pane
+    /// takes an old one up again. Nothing that wasn't asked for is walked.
     pub(super) fn refresh_asked_sizes(&mut self, cx: &mut Context<Self>) {
-        if let Some(dir) = self.asked_sizes.dir.take() {
-            let folders = self.asked_sizes.sizes.keys().map(|name| dir.join(&**name));
-            super::sizes::outdate(folders, cx);
+        if self.search.mode {
+            self.asked_sizes.clear();
+            return;
         }
-        self.asked_sizes.clear();
+        let Some(dir) = self.asked_sizes.dir.clone() else {
+            return;
+        };
+        if self.asked_sizes.sizes.is_empty() {
+            self.asked_sizes.clear();
+            return;
+        }
+        // The walks under way stop; the new ones take their place.
+        self.asked_sizes.walks.clear();
+        let names: Vec<Arc<str>> = self.asked_sizes.sizes.keys().cloned().collect();
+        super::sizes::outdate(names.iter().map(|name| dir.join(&**name)), cx);
+        let paths: Vec<PathBuf> = names.iter().map(|name| dir.join(&**name)).collect();
+        let by_path: HashMap<PathBuf, Arc<str>> =
+            paths.iter().cloned().zip(names.iter().cloned()).collect();
+        for name in names {
+            self.asked_sizes.sizes.insert(name, Total::Calculating);
+        }
+        self.asked_sizes.rev += 1;
+        let tx = self.events_tx.clone();
+        let walk = TotalWalk::start_each_again(
+            paths,
+            Arc::clone(&self.services.fs),
+            cx,
+            move |path, bytes| {
+                if let Some(name) = by_path.get(&path) {
+                    let _ = tx.send(AppEvent::AskedFolderSize {
+                        dir: dir.clone(),
+                        name: Arc::clone(name),
+                        bytes,
+                    });
+                }
+            },
+        );
+        self.asked_sizes.walks.push(walk);
+        cx.notify();
     }
 
     /// Before each render: leaving the folder, or searching, forgets the asked sizes.
