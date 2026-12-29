@@ -371,6 +371,14 @@ fn open(
             crate::platform::windows::open_in_explorer(name);
             return;
         }
+        // Clicked in File Explorer, on a drive its program shows only to that.
+        Route::Arke(Target::Folder(path))
+            if crate::platform::windows::takeover::only_explorer_reads(&path) =>
+        {
+            log::info!("folder COM: Arke is refused at {name}, opening it in File Explorer");
+            hand_to_explorer(name, None);
+            return;
+        }
         Route::Arke(Target::Folder(path)) => (Some(path), None),
     };
     // A print server goes to File Explorer too (#2142). Asked beside the hand over below, so that
