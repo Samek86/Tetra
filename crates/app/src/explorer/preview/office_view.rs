@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use arke_core::{Entry, Fs};
 use gpui::Entity;
 use miruoffice_gpui::OfficeView;
-use rust_i18n::t;
 
 use super::PreviewData;
 use crate::open_choices::OFFICE_EXTS;

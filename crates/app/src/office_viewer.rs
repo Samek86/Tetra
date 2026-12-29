@@ -16,7 +16,6 @@ use gpui::{
     prelude::*, px, size, svg,
 };
 use miruoffice_gpui::OfficeView;
-use rust_i18n::t;
 
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant};
