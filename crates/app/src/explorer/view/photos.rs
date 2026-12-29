@@ -442,7 +442,7 @@ impl Explorer {
         let corner = self.corner_marks(ix, entry, decor);
         let check = self.tile_check(ix, state.selected, cx);
         let ime_anchor =
-            (state.focused && self.cursor == Some(ix)).then(|| self.ime_anchor_probe());
+            (state.focused && self.cursor == Some(ix)).then(|| self.typing.cursor_probe());
         let place = self.photo_drop_place(ix, cx);
         self.item_events(ix, place, cx)
             .debug_selector(move || format!("photo-{ix}"))

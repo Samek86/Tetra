@@ -16,7 +16,9 @@ use crate::explorer::ops::{
     CutFiles, DeleteFiles, DeletePermanently, NewFolder, PasteFiles, PasteShortcut, RenameFile,
 };
 use crate::explorer::preview::PreviewPane;
-use crate::explorer::{AppEvent, Explorer, ExplorerEvent, Refresh, ViewDetails, spawn_thread};
+use crate::explorer::{
+    AppEvent, ColumnList as _, Explorer, ExplorerEvent, Refresh, ViewDetails, spawn_thread,
+};
 use crate::settings::SettingsStore;
 use crate::shell::{SHARE_VERB, Shell, ShellError};
 
