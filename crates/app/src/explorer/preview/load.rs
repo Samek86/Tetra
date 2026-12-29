@@ -1370,6 +1370,10 @@ impl PreviewPane {
         self.preview = preview;
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "each kind of preview data lands in one match, in order"
+    )]
     pub(in crate::explorer) fn handle_preview(
         &mut self,
         generation: u64,
