@@ -235,15 +235,28 @@ fn a_taller_window_shows_no_row_as_cut_off(cx: &mut TestAppContext) {
         shares.extend((0..12).map(|n| PathBuf::from(format!(r"\\nas\share {n:02}"))));
     });
     change(cx, |st| st.sidebar_collapsed = false);
+    // A row is dimmed by where it was laid out last frame; when that changes, the list asks
+    // for the next frame itself. Deliver the frames it asks for, as the platform would:
+    // `run_until_parked` alone never does, so the dimming then only catches up if some
+    // unrelated task happens to redraw the window first.
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        for _ in 0..30 {
+            if cx.update(gpui::Window::simulate_next_frame) == 0 {
+                break;
+            }
+            cx.run_until_parked();
+        }
+    };
     // Heights apart by less than a row, so that one of them cuts a row off.
     let cut = (0..4).any(|n| {
         cx.simulate_resize(gpui::size(px(1000.), px(500. + 9. * n as f32)));
-        cx.run_until_parked();
+        settle(cx);
         cx.debug_bounds("cut-row").is_some()
     });
     assert!(cut, "a short window cuts a row off");
     cx.simulate_resize(gpui::size(px(1000.), px(1400.)));
-    cx.run_until_parked();
+    settle(cx);
     assert!(cx.debug_bounds("cut-row").is_none(), "all in view");
 }
 
