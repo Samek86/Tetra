@@ -120,7 +120,7 @@ hayro = "0.10.0"
 # git revision of the public repository, like pito-codecs below. It pins the same gpui-pre
 # 0.3.14, so the `[patch.crates-io]` copy is the one both sides share. The `legacy` feature
 # (the .doc/.xls/.ppt readers) is on by default.
-miruoffice-gpui = { git = "https://github.com/Samek86/MiruOffice", rev = "f2bd965b8489ccb9f7106adf2aeb9ce591345348" }
+miruoffice-gpui = { git = "https://github.com/Samek86/MiruOffice", rev = "b80c58e5cf844e0780e40e7197d4df8006881d29" }
 # Video conversion (MP4/GIF/WebP) in the context menu: pure-Rust codecs, no ffmpeg (MIT,
 # Copyright (c) 2026 Cătălin Ilinca). Not on crates.io, so a pinned git revision; the full
 # license and the package's NOTICE are in THIRD_PARTY_NOTICES.md. The feature set is what the

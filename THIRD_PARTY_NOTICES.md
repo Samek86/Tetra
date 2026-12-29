@@ -1656,7 +1656,7 @@ No PoitoMark2 assets (fonts, icons, images) are copied.
 ## MiruOffice (Office rendering, AGPL-3.0-only) and silurus (MIT)
 
 - MiruOffice: <https://github.com/Samek86/MiruOffice>, pinned by revision in
-  `Cargo.toml` (f2bd965b8489ccb9f7106adf2aeb9ce591345348)
+  `Cargo.toml` (b80c58e5cf844e0780e40e7197d4df8006881d29)
 - License: AGPL-3.0-only, the same license as Tetra; Copyright (c) Samek86
 
 Tetra links MiruOffice's `miruoffice-gpui` crate (with its `legacy` feature) to
