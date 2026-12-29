@@ -447,6 +447,150 @@ fn a_pin_takes_one_of_two_commands_of_one_name(cx: &mut TestAppContext) {
     );
 }
 
+/// #3054: two items of one program that differ only in the type of file they make, which have no
+/// verb. Pinning one lit both pins, and the pin of the other took the first one away.
+#[gpui::test]
+fn items_that_make_another_type_of_file_are_pinned_apart(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    let add = |id: u32, label: &str| ShellMenuEntry::Item {
+        id,
+        verb: None,
+        label: label.into(),
+        access: None,
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    let (zip, seven) = ("Add to \"a.zip\"", "Add to \"a.7z\"");
+    *shell.extra_menu.lock() = vec![add(17, zip), add(42, seven)];
+    let above = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        let more = format!("{} ›", t!("menu.more_options"));
+        let rows = menu_labels(view, cx).unwrap_or_default();
+        (rows.into_iter().take_while(|row| *row != more))
+            .filter(|row| row.starts_with("Add to \""))
+            .collect::<Vec<_>>()
+    };
+    let read = |v: &Explorer| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.shell_state().0)
+    };
+    // The pin beside the row under "More options".
+    let toggle = |view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str| {
+        view.update(cx, |v, cx| {
+            let menu = v.context_menu.open.as_ref();
+            let key = menu.and_then(|m| m.pin_of(label)).expect("the row");
+            v.toggle_row_pin(&key, None, cx);
+        });
+    };
+
+    right_click(&view, cx, Some(0));
+    wait_until(cx, &view, "the whole menu", read);
+    toggle(&view, cx, zip);
+    assert_eq!(above(&view, cx), [zip]);
+    toggle(&view, cx, seven);
+    assert_eq!(above(&view, cx), [zip, seven]);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    right_click(&view, cx, Some(0));
+    wait_until(cx, &view, "the whole menu", read);
+    assert_eq!(above(&view, cx), [zip, seven], "in the next menu too");
+    toggle(&view, cx, zip);
+    assert_eq!(above(&view, cx), [seven], "only its own pin");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    right_click(&view, cx, Some(0));
+    wait_until(cx, &view, "the whole menu", read);
+    assert_eq!(above(&view, cx), [seven]);
+}
+
+/// Clicks row `ix` of the open menu with the mouse.
+pub(super) fn click_row(view: &Entity<Explorer>, cx: &mut VisualTestContext, ix: usize) {
+    let popup = view.update(cx, |v, _| {
+        let menu = v.context_menu.open.as_ref();
+        menu.and_then(|m| m.popup_for_test(0))
+    });
+    let (window, _) = popup.expect("the menu has a window");
+    let mut menu = VisualTestContext::from_window(window, &cx.cx);
+    menu.run_until_parked();
+    let row: &'static str = format!("menu-row-0-{ix}").leak();
+    let at = menu.debug_bounds(row).expect("the row is drawn").center();
+    menu.simulate_click(at, gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// A row that just came under the pointer can't be clicked for a moment: the click was meant for
+/// what was there before.
+#[gpui::test]
+fn a_click_on_a_row_that_just_came_does_nothing(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    expand(cx, None, true);
+    learn(&view, cx, 0);
+
+    *shell.extra_menu.lock() = vec![item(40, "Sign it")];
+    let go = hold(&shell);
+    right_click(&view, cx, Some(0));
+    let_go(&shell, &go, &view, cx);
+    let now = rows(&view, cx);
+    let new = at(&now, "Sign it");
+    click_row(&view, cx, new);
+    let open = view.update(cx, |v, _| v.context_menu.open.is_some());
+    assert!(open, "the click does nothing");
+    assert!(shell.shell_invoked.lock().is_empty());
+
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    click_row(&view, cx, new);
+    wait_shell_in(cx, "it runs", || !shell.shell_invoked.lock().is_empty());
+    assert_eq!(shell.shell_invoked.lock()[0].1, 40);
+}
+
+/// A command only some files have (#325) isn't drawn before it is read once it was found missing:
+/// it comes after the others, until it has been there a few times in a row.
+#[gpui::test]
+fn an_item_only_some_files_have_is_not_shown_early(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    expand(cx, None, true);
+    let signs = || vec![item(40, "Sign it")];
+    *shell.extra_menu.lock() = signs();
+    learn(&view, cx, 0);
+    shell.extra_menu.lock().clear();
+    learn(&view, cx, 0);
+    *shell.extra_menu.lock() = signs();
+
+    // Whether it is in the menu before it is read, and then.
+    let mut shown = Vec::new();
+    for _ in 0..4 {
+        let go = hold(&shell);
+        right_click(&view, cx, Some(0));
+        let early = rows(&view, cx);
+        assert!(texts(&early).contains(&"Compress with 7-Zip"), "{early:?}");
+        let_go(&shell, &go, &view, cx);
+        let read = rows(&view, cx);
+        assert!(texts(&read).contains(&"Sign it"), "{read:?}");
+        shown.push(texts(&early).contains(&"Sign it"));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    }
+    assert_eq!(shown, [false, false, false, true]);
+}
+
+/// A label that names the file (#325) is there without the name until it is read: another file's is
+/// never shown.
 /// A label that names the file (#325) isn't there until it is read: another file's name is
 /// never shown in its place.
 #[gpui::test]
