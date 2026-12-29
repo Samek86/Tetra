@@ -314,6 +314,7 @@ pub(super) fn load_svg(
         height: u32::try_from(rendered_size.height.0).unwrap_or(1),
         image,
         info: None,
+        own_size: false,
     }
 }
 
@@ -504,6 +505,7 @@ pub(super) fn picture_data(picture: arke_core::thumbs::Thumbnail) -> PreviewData
             width,
             height,
             info: None,
+            own_size: false,
         }
     })
 }
@@ -516,6 +518,7 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
             width: photo.width,
             height: photo.height,
             info: photo.info,
+            own_size: true,
         }
     })
 }
@@ -536,6 +539,28 @@ fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> 
         return PreviewData::Nothing;
     };
     let jxl = arke_core::filetype::is_jxl_extension(entry.extension());
+    // A HEIC Tetra couldn't decode: its own size from its header, when that reads,
+    // so the details say the file's dimensions and not the thumbnail's.
+    if matches!(entry.extension(), "heic" | "heif") {
+        let own = fs
+            .read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE)
+            .ok()
+            .and_then(|bytes| arke_core::thumbs::heic_size(&bytes));
+        return match own {
+            Some((width, height)) => {
+                crate::media::to_render_image(picture).map_or(PreviewData::Nothing, |image| {
+                    PreviewData::Image {
+                        image,
+                        width,
+                        height,
+                        info: None,
+                        own_size: true,
+                    }
+                })
+            }
+            None => picture_data(picture),
+        };
+    }
     if !jxl && !arke_core::filetype::can_read_photo_header(entry) {
         return picture_data(picture);
     }
@@ -563,6 +588,7 @@ fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> 
             width: meta.width,
             height: meta.height,
             info: None,
+            own_size: true,
         }
     })
 }
@@ -1428,11 +1454,13 @@ impl PreviewPane {
                     width,
                     height,
                     info,
+                    own_size,
                 } => PreviewBody::Image {
                     image,
                     width,
                     height,
                     info,
+                    own_size,
                 },
                 PreviewData::Text(head) => PreviewBody::Text {
                     encoding: head.encoding,

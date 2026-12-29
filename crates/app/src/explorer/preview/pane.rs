@@ -1074,6 +1074,7 @@ impl PreviewPane {
             width,
             height,
             info,
+            own_size: true,
             ..
         } = &preview.body
             && shows_pixel_size(&preview.path, &preview.entry)

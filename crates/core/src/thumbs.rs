@@ -653,6 +653,17 @@ fn is_heic_brand(brand: &[u8]) -> bool {
     )
 }
 
+/// A HEIC/HEIF picture's own size from its header, without decoding it: for the
+/// preview details when Windows made the picture Tetra couldn't decode.
+pub fn heic_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !is_heic(bytes) {
+        return None;
+    }
+    heic_rs::probe(bytes)
+        .ok()
+        .map(|info| (info.width, info.height))
+}
+
 /// A HEIC/HEIF picture decoded by heic-rs (pure Rust, no unsafe): the whole picture
 /// at full size (HEVC has no DCT-style reduced decode here), shrunk to `side`, with
 /// the file's rotation/mirroring applied by the decoder. The pixel cap is the same

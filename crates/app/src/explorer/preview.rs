@@ -204,6 +204,10 @@ pub(crate) enum PreviewBody {
         height: u32,
         /// Capture info (photos only)
         info: Option<PhotoInfo>,
+        /// `width`/`height` are the file's own size, not a stand-in picture's
+        /// (a Windows thumbnail of a file Tetra couldn't decode): only then are
+        /// they shown as the file's dimensions.
+        own_size: bool,
     },
     /// Text and code: lines with highlight ranges, read as they come into view
     Text {
@@ -283,6 +287,10 @@ pub(crate) enum PreviewData {
         height: u32,
         /// Capture info (photos only)
         info: Option<PhotoInfo>,
+        /// `width`/`height` are the file's own size, not a stand-in picture's
+        /// (a Windows thumbnail of a file Tetra couldn't decode): only then are
+        /// they shown as the file's dimensions.
+        own_size: bool,
     },
     Text(TextHead),
     /// A PDF page rendered for `target`

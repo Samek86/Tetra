@@ -591,9 +591,12 @@ impl PreviewPane {
                     }
                 }
                 match body {
-                    PreviewBody::Image { width, height, .. }
-                        if shows_pixel_size(&preview.path, entry) =>
-                    {
+                    PreviewBody::Image {
+                        width,
+                        height,
+                        own_size: true,
+                        ..
+                    } if shows_pixel_size(&preview.path, entry) => {
                         parts.push(format!("{width} × {height}"));
                     }
                     PreviewBody::Pdf(view) => {
