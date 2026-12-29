@@ -33,6 +33,7 @@ mod flow;
 pub(super) mod list;
 mod photo_scrubber;
 mod photos;
+pub(super) mod shells;
 pub(super) mod toasts;
 
 pub(crate) use photo_scrubber::ScrubberState;

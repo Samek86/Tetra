@@ -10,7 +10,7 @@
 //! items are sorted in while a big bin is read and a filter leaves some out, and a restore or a
 //! permanent delete must reach the item that was pressed, whatever row it has by then.
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -22,24 +22,25 @@ use gpui::{
 };
 
 use super::RecycleBin;
+use crate::explorer::checks::CheckList;
 use crate::explorer::{
-    Ground, Landing, ListBounds, ListTyping, Marquee, MarqueeList, TypedList, lines_between,
-    press_selection, release_selection, select_hits,
+    Ground, HoverPick, Landing, ListBounds, ListTyping, Marquee, MarqueeList, PointList, TypedList,
+    lines_between, press_selection, release_selection, select_hits, stays_picked,
 };
 use crate::press_guard::is_double_click;
 use crate::shell::RecycledItem;
 use crate::theme;
 
 /// An item as the page holds it: a [`RecycledItem`] whose place in the bin is shared with what
-/// names the item by it.
-#[derive(Debug, PartialEq, Eq)]
+/// names the item by it. Cheap to clone: a sort makes a list of its own (`order.rs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct BinItem {
     /// Where it is in the bin: what restore and purge know it by, and the selection.
     pub(super) now: Arc<str>,
     /// Original name.
     pub(super) name: Arc<str>,
     /// Original folder.
-    pub(super) from: PathBuf,
+    pub(super) from: Arc<Path>,
     /// When it was deleted.
     pub(super) deleted: Option<SystemTime>,
     /// Size; for folders the total of their contents.
@@ -53,7 +54,7 @@ impl From<RecycledItem> for BinItem {
         Self {
             now: item.now.into(),
             name: item.name.into(),
-            from: item.from,
+            from: item.from.into(),
             deleted: item.deleted,
             size: item.size,
             is_dir: item.is_dir,
@@ -67,12 +68,27 @@ impl BinItem {
         RecycledItem {
             now: self.now.to_string(),
             name: self.name.to_string(),
-            from: self.from.clone(),
+            from: self.from.to_path_buf(),
             deleted: self.deleted,
             size: self.size,
             is_dir: self.is_dir,
         }
     }
+}
+
+/// `items` as the entries [`Selection`] takes, each named by where its item is in the bin and shown
+/// by its own name, which typing looks for.
+pub(super) fn keys_of<'a>(items: impl Iterator<Item = &'a BinItem>) -> Vec<Entry> {
+    // Only a key's two names are ever read.
+    let blank = Entry::new("", EntryKind::File, 0, None, 0);
+    items
+        .map(|item| {
+            let mut key = blank.clone();
+            key.name = Arc::clone(&item.now);
+            key.shown = Some(Arc::clone(&item.name));
+            key
+        })
+        .collect()
 }
 
 /// The rectangle (#812, #1362), told where the page's list lies.
@@ -165,35 +181,30 @@ impl TypedList for RecycleBin {
 }
 
 impl RecycleBin {
-    /// The rows as the entries [`Selection`] takes, each named by where its item is in the bin
-    /// and shown by its own name, which typing looks for. Made when first asked for after the
+    /// The rows as the selection knows them ([`keys_of`]). Made when first asked for after the
     /// rows changed, not for every batch of a listing.
     pub(super) fn keys(&mut self) -> Arc<Vec<Entry>> {
         if let Some(keys) = &self.keys {
             return Arc::clone(keys);
         }
-        // Only a key's two names are ever read.
-        let blank = Entry::new("", EntryKind::File, 0, None, 0);
-        let keys: Vec<Entry> = self
-            .shown_items()
-            .filter_map(|ix| self.items.get(ix))
-            .map(|item| {
-                let mut key = blank.clone();
-                key.name = Arc::clone(&item.now);
-                key.shown = Some(Arc::clone(&item.name));
-                key
-            })
-            .collect();
-        let keys = Arc::new(keys);
+        let shown = self.shown_items().filter_map(|ix| self.items.get(ix));
+        let keys = Arc::new(keys_of(shown));
         self.keys = Some(Arc::clone(&keys));
         keys
     }
 
-    /// The rows are other ones now. What isn't among them leaves the selection, so Restore and
-    /// Delete only ever act on rows that show, and the cursor goes along with its item.
-    pub(super) fn rows_changed(&mut self) {
-        self.keys = None;
-        if self.selection.is_empty() && self.selection.cursor_name().is_none() {
+    /// Whether something is selected, or the cursor is on an item: both go along with the items
+    /// when the rows change.
+    pub(super) fn selects(&self) -> bool {
+        !self.selection.is_empty() || self.selection.cursor_name().is_some()
+    }
+
+    /// The rows are other ones now, with these `keys` if they were made already. What isn't among
+    /// them leaves the selection, so Restore and Delete only ever act on rows that show, and the
+    /// cursor goes along with its item.
+    pub(super) fn rows_changed(&mut self, keys: Option<Arc<Vec<Entry>>>) {
+        self.keys = keys;
+        if !self.selects() {
             self.cursor = None;
             return;
         }
@@ -305,6 +316,7 @@ impl RecycleBin {
         self.row_pressed = true;
         self.after_marquee = false;
         self.on_release = None;
+        self.hover_pick.clear();
         if self.ask.is_some() || self.menu.is_some() {
             return;
         }
@@ -371,6 +383,7 @@ impl RecycleBin {
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
+        self.hover_pick.clear();
         let keys = self.keys();
         if let Some(row) = position(&keys, now, Some(row)) {
             self.open_menu(row, at, cx);
@@ -398,5 +411,54 @@ impl RecycleBin {
         let keys = self.keys();
         keys.iter()
             .position(|key| self.selection.contains(&key.name))
+    }
+}
+
+/// The boxes at the left of the rows, as a folder's.
+impl CheckList for RecycleBin {
+    fn any_checked(&self) -> bool {
+        !self.selection.is_empty()
+    }
+
+    fn checked(&self) -> (usize, usize) {
+        (self.selection.len(), self.row_count())
+    }
+
+    fn check_all(&mut self, all: bool, cx: &mut Context<Self>) {
+        if all {
+            self.select_all(cx);
+        } else {
+            self.unselect();
+            cx.notify();
+        }
+    }
+}
+
+/// Pointing at an item selects it, as in a folder (single-click mode).
+impl PointList for RecycleBin {
+    fn hover_pick(&mut self) -> &mut HoverPick {
+        &mut self.hover_pick
+    }
+
+    fn hover_key(&self, row: usize) -> Option<Arc<str>> {
+        let ix = self.item_at(row)?;
+        self.items.get(ix).map(|item| Arc::clone(&item.now))
+    }
+
+    fn may_point(&self) -> bool {
+        self.marquee.is_none() && self.menu.is_none() && self.ask.is_none()
+    }
+
+    fn pick_hovered(&mut self, row: usize, key: &str, cx: &mut Context<Self>) {
+        if self.hover_key(row).is_none_or(|now| &*now != key) {
+            return;
+        }
+        let at_cursor = self.cursor == Some(row);
+        if self.hover_pick.picked && stays_picked(&self.selection, key, at_cursor) {
+            return;
+        }
+        self.select_row(row);
+        self.hover_pick.picked = true;
+        cx.notify();
     }
 }

@@ -2985,22 +2985,7 @@ const LIST_PARTS: &[(&str, &[Listed])] = &[
     (
         "uniform_list(",
         &[
-            (
-                "explorer/view/list.rs",
-                3,
-                "the list: rows, tiles, and search results",
-            ),
-            (
-                "explorer/view/photos.rs",
-                1,
-                "the photo wall lays pictures of all heights out in bands; its selection, rectangle \
-                 and menu are the list's",
-            ),
-            (
-                "explorer/columns.rs",
-                1,
-                "the levels above in the column view: a click goes there, nothing is selected",
-            ),
+            ("explorer/view/shells.rs", 1, "the list"),
             (
                 "explorer/conflict_dialog.rs",
                 1,
@@ -3012,11 +2997,6 @@ const LIST_PARTS: &[(&str, &[Listed])] = &[
                 "workspace/settings_panel/rows.rs",
                 1,
                 "a dropdown's options",
-            ),
-            (
-                "recycle_bin.rs",
-                1,
-                "goes when the bin's rows are the list's",
             ),
         ],
     ),

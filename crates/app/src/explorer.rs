@@ -30,7 +30,7 @@ mod asked_sizes;
 mod backdrop;
 mod bar_layout;
 mod bin_ask;
-mod checks;
+pub(crate) mod checks;
 pub(crate) use checks::{Check, check_box};
 mod cloud;
 mod columns;
@@ -82,6 +82,8 @@ mod paste_data;
 mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
+mod point;
+pub(crate) use point::{HoverPick, PointList, stays_picked};
 mod preview;
 mod refresh_flash;
 pub(crate) mod restore_undo;
@@ -136,7 +138,9 @@ pub(crate) use dnd::{
 #[cfg(test)]
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
 pub(crate) use facts::fixed_by_path;
-pub(crate) use icons::{IconSize, lines_per_notch, wheel_notches};
+pub(crate) use icons::{
+    IconSize, ZoomList, ZoomTarget, lines_per_notch, wheel_notches, zoom as icon_zoom,
+};
 pub(crate) use layout::{SharedPreview, shared_preview};
 pub(crate) use menu::{Pack, app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
@@ -187,15 +191,20 @@ pub(crate) use view::buttons::{
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
-pub(crate) use view::cells::shown_file_name;
 pub(crate) use view::cells::size_box;
 pub(crate) use view::cells::{
     entry_icon, entry_visual, file_icon, kind_icon, known_folder_icon, path_icon, typed_icon,
 };
+pub(crate) use view::cells::{row_wash, shown_file_name, shown_name};
 #[cfg(test)]
 pub(crate) use view::decor::drawn;
 #[cfg(test)]
 pub(crate) use view::list::grid_columns;
+// What every list of items is built from.
+pub(crate) use view::shells::{
+    has_ring, item_list, row_height, row_shell, scrolled, tile_line, tile_name, tile_shell,
+    tile_visual,
+};
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
 use crate::bench::Bench;
@@ -1501,9 +1510,8 @@ struct Press {
     /// renames once the double-click time has passed, like Explorer.
     rename: Option<Arc<str>>,
     rename_wait: Option<Task<()>>,
-    /// Single-click mode, point to select: the item the pointer rests on (row, name) and the
-    /// timer that selects it when the system hover time has passed (#46).
-    hover_pick: Option<(usize, Arc<str>, Task<()>)>,
+    /// Single-click mode, point to select: the item the pointer rests on (#46).
+    hover_pick: HoverPick,
 }
 
 impl Press {

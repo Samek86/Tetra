@@ -26,6 +26,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use super::super::checks::item_group;
 use super::super::drop_policy::Role;
 use super::super::layout;
 use super::super::photos::Laid;
@@ -33,7 +34,8 @@ use super::super::photos::dates::{Period, Timeline, short_month};
 use super::super::{DropPlace, Explorer, Look};
 use super::cells::{RenamePlace, copy_flash, name_cell};
 use super::decor::{Decoration, tile_name_cut, wrappable_tile_name};
-use super::list::{flash_at, sideways_is_not_down};
+use super::list::flash_at;
+use super::shells::{has_ring, item_list};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::{ItemPicture, MediaKey, icon_source_px};
@@ -104,17 +106,14 @@ impl Explorer {
         let run = laid.timeline.as_ref().map(|t| t.run_at(first));
         self.photos.shown_run.set(run);
         let count = ((laid.wall.height / f32::from(band_h())).ceil() as usize).max(1);
-        let wall = uniform_list(
+        let wall = item_list(
             "photo-wall",
             count,
+            &self.scroll,
             cx.processor(move |this, range: Range<usize>, window, cx| {
                 this.photo_bands(range, focused, window, cx)
             }),
-        )
-        .track_scroll(&self.scroll)
-        // A sideways swipe is back or forward (#70), not a scroll down the list.
-        .map(sideways_is_not_down)
-        .flex_1();
+        );
         let bar = match (laid.timeline.as_ref().zip(run), laid.sort_hint) {
             (Some((timeline, run)), _) => Some(self.photo_timeline_bar(timeline, run, cx)),
             (None, true) => Some(photo_sort_hint_bar(cx)),
@@ -256,7 +255,7 @@ impl Explorer {
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
-        let single = self.selection.len() <= 1;
+        let chosen = self.selection.len();
         let unread = self
             .current_path()
             .map(Path::to_path_buf)
@@ -272,7 +271,7 @@ impl Explorer {
                 let is_selected = self.selection.contains(&entry.name);
                 let mut state = TileState {
                     selected: is_selected,
-                    cursor: self.cursor == Some(ix) && !(single && is_selected),
+                    cursor: has_ring(self.cursor == Some(ix), is_selected, chosen),
                     focused,
                     exact: laid.exact.get(ix).copied().unwrap_or(false),
                     size: (cell.w, cell.h),
@@ -376,7 +375,7 @@ impl Explorer {
         rename: Option<Rename>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        let group = Self::check_group(ix);
+        let group = item_group(ix);
         let radius = theme::r_photo();
         let scale = self.measured.ui_scale;
         // A picture fills the tile, and so does a program's or a shortcut's own icon; any other

@@ -135,6 +135,7 @@ pub mod model;
 pub mod mounts;
 pub mod net;
 pub mod once;
+pub mod pace;
 pub mod path;
 pub mod pdf_text;
 pub mod photo_meta;
