@@ -224,6 +224,40 @@ fn the_collapsed_sidebar_leaves_drives_to_the_bookmarks_bar(cx: &mut TestAppCont
     );
 }
 
+/// A row that an edge of its list cut off is dimmed, and no longer once a taller window shows all of
+/// it, without waiting for something else to draw the window again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_taller_window_shows_no_row_as_cut_off(cx: &mut TestAppContext) {
+    use gpui::px;
+    let (_ws, cx) = window(cx);
+    change_shares(cx, |shares| {
+        shares.extend((0..12).map(|n| PathBuf::from(format!(r"\\nas\share {n:02}"))));
+    });
+    for collapsed in [false] {
+        change(cx, |st| st.sidebar_collapsed = collapsed);
+        // Heights apart by less than a row, so that one of them cuts a row off.
+        let cut = (0..4).any(|n| {
+            cx.simulate_resize(gpui::size(px(1000.), px(500. + 9. * n as f32)));
+            cx.run_until_parked();
+            cx.debug_bounds("cut-row").is_some()
+        });
+        assert!(
+            cut,
+            "a short window cuts a row off (collapsed: {collapsed})"
+        );
+        cx.simulate_resize(gpui::size(px(1000.), px(1400.)));
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("cut-row").is_none(),
+            "all in view (collapsed: {collapsed})"
+        );
+    }
+}
+
+    );
+}
+
 /// What the submenu of a place's menu shows once Windows' menu is in, waiting for it.
 fn windows_rows(cx: &mut VisualTestContext) -> Vec<String> {
     let loading = t!("menu.loading").to_string();
