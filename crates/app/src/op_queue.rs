@@ -32,6 +32,7 @@
 //! A rename doesn't enter the queue: it is done at once, or refused when it is of a folder a
 //! running copy or move is still filling ([`is_being_filled`]).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
@@ -86,13 +87,12 @@ impl Claim {
         paths: impl IntoIterator<Item = &'a Path>,
         load: Load,
     ) -> Self {
-        let mut keys: Vec<String> = Vec::new();
-        for path in paths {
-            let key = arke_core::path::key(path);
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
+        let mut seen = HashSet::new();
+        let keys = paths
+            .into_iter()
+            .map(arke_core::path::key)
+            .filter(|key| seen.insert(key.clone()))
+            .collect();
         Self {
             drives,
             paths: keys,
@@ -714,6 +714,14 @@ mod tests {
             paused: false,
             lands: Vec::new(),
         }
+    }
+
+    /// An item named twice is held once, and the items keep the order they came in.
+    #[test]
+    fn a_claim_holds_each_item_once_in_order() {
+        let held = claim(&[], &["/b/2", "/a/1", "/b/2", "/c/3", "/a/1"], Load::Light);
+        let keys = ["/b/2", "/a/1", "/c/3"].map(|path| arke_core::path::key(Path::new(path)));
+        assert_eq!(held.paths, keys);
     }
 
     /// The folders a running copy fills, and the ones around and inside them, are told from those
