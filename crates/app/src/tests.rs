@@ -584,6 +584,8 @@ struct FakeShell {
     native_properties: Mutex<Vec<Vec<PathBuf>>>,
     /// Drives holding a blank disc.
     blank_discs: Mutex<Vec<PathBuf>>,
+    /// Optical drives holding a disc that isn't blank.
+    pub(crate) optical_drives: Mutex<Vec<PathBuf>>,
     /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked
     /// and unlocks it.
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
@@ -2058,6 +2060,7 @@ impl Shell for FakeShell {
 
     fn is_optical(&self, root: &Path) -> bool {
         self.blank_discs.lock().iter().any(|d| d == root)
+            || self.optical_drives.lock().iter().any(|d| d == root)
     }
 
     fn is_drive_locked(&self, root: &Path) -> bool {

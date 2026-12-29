@@ -105,6 +105,7 @@ impl Explorer {
             AppEvent::DriveNotLocked => self.restore_after_failed_drive(cx),
             AppEvent::DriveBroken { root, fault } => self.drive_is_broken(&root, &fault, cx),
             AppEvent::LockedDrivesChanged => cx.notify(),
+            AppEvent::DiscUnlisted { root, blank } => self.disc_is_unlisted(&root, blank, cx),
             AppEvent::FolderGone { gone, to } => self.leave_gone_folder(&gone, to, cx),
             AppEvent::DriveUnlocked(path) => {
                 crate::locked_drives::set(&path, false);
@@ -794,7 +795,13 @@ impl Explorer {
                 let _ = tx.send(AppEvent::DriveLocked(root));
             } else if let Some(fault) = shell.drive_fault(&root) {
                 // A failing drive may take many seconds to answer: here, on a thread of its own.
-                let _ = tx.send(AppEvent::DriveBroken { root, fault });
+                let _ = tx.send(if shell.is_optical(&root) {
+                    log::info!("the disc in {} can't be listed: {fault:?}", root.display());
+                    let blank = shell.disc_media(&root) == crate::shell::DiscMedia::Blank;
+                    AppEvent::DiscUnlisted { root, blank }
+                } else {
+                    AppEvent::DriveBroken { root, fault }
+                });
             } else if restore {
                 let _ = tx.send(AppEvent::DriveNotLocked);
             }
@@ -838,6 +845,23 @@ impl Explorer {
         };
         let action = ErrorAction::BrokenDrive(path.to_path_buf());
         self.drive_page(path, reason, action, cx);
+    }
+
+    /// The disc in the drive `path` can't be listed. A blank one gets the note `probe_disc` shows,
+    /// whose own answer comes too late when the listing fails at once. For any other the page says
+    /// what may be wrong. File Explorer is offered, which burns; Format is not, which makes a disc
+    /// to be written to like a stick and not what was put in the drive.
+    fn disc_is_unlisted(&mut self, path: &Path, blank: bool, cx: &mut Context<Self>) {
+        let reason = if blank {
+            t!("list.blank_disc")
+        } else {
+            t!("error.disc_unlisted")
+        };
+        let action = ErrorAction::UnlistedDisc(path.to_path_buf());
+        self.drive_page(path, reason.into_owned(), action, cx);
+        if blank && self.failed.as_ref().is_some_and(|f| f.path == path) {
+            self.blank_disc = Some(path.to_path_buf());
+        }
     }
 
     /// The page of a drive that can't be listed, with `reason` and `action`: on the page already, or
