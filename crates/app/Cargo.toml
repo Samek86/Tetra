@@ -48,6 +48,8 @@ jxlite = "0.2"
 # Video conversion (context menu Convert on a video): see the workspace note and
 # THIRD_PARTY_NOTICES.md for the license and NOTICE.
 pito-codecs.workspace = true
+# Office previews and Tetra's Office viewer (see the workspace note)
+miruoffice-gpui.workspace = true
 parking_lot.workspace = true
 percent-encoding.workspace = true
 # `svn status --xml` (`explorer/vcs.rs`): UTF-8, where the text form is the system code page

@@ -1,4 +1,4 @@
-//! Settings › Open files: by kind — PDF, Markdown, images — what a double-click in Tetra
+//! Settings › Open files: by kind — PDF, Markdown, images, Office — what a double-click in Tetra
 //! opens it with: Tetra's viewer, the Windows default app, or a named program
 //! (`open_choices.rs`). One registry row per kind, so a changed kind's accent bar and
 //! reset sit on its own row. Tetra-internal only; Windows default programs are not
@@ -42,6 +42,10 @@ pub(super) fn image(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement
     kind_row(p, cx, OpenKind::Image)
 }
 
+pub(super) fn office(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    kind_row(p, cx, OpenKind::Office)
+}
+
 fn kind_row(p: &Page<'_>, cx: &mut Context<SettingsPanel>, kind: OpenKind) -> AnyElement {
     let (icon, title, desc, id, browse_id) = match kind {
         OpenKind::Pdf => (
@@ -65,11 +69,19 @@ fn kind_row(p: &Page<'_>, cx: &mut Context<SettingsPanel>, kind: OpenKind) -> An
             "open-choice-image",
             "open-choice-browse-image",
         ),
+        OpenKind::Office => (
+            Icon::Preview,
+            t!("settings.open_files_office"),
+            t!("settings.open_files_office_formats"),
+            "open-choice-office",
+            "open-choice-browse-office",
+        ),
     };
     let current = match kind {
         OpenKind::Pdf => &p.s.open_pdf,
         OpenKind::Markdown => &p.s.open_markdown,
         OpenKind::Image => &p.s.open_image,
+        OpenKind::Office => &p.s.open_office,
     }
     .clone();
     let program = match &current {

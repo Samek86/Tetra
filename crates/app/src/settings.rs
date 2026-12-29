@@ -1295,11 +1295,12 @@ pub(crate) struct Settings {
     pub(crate) markdown_full_width: bool,
     /// Per-kind choices for what a double-click (or Enter) opens a file with
     /// (`open_choices.rs`): Tetra's viewer, the Windows default app, or a named program,
-    /// for PDF, Markdown and images. Windows by default, so existing behavior is
-    /// unchanged. Tetra-internal only; no Windows file association is touched.
+    /// for PDF, Markdown, images and Office documents. Windows by default, so existing
+    /// behavior is unchanged. Tetra-internal only; no Windows file association is touched.
     pub(crate) open_pdf: crate::open_choices::OpenChoice,
     pub(crate) open_markdown: crate::open_choices::OpenChoice,
     pub(crate) open_image: crate::open_choices::OpenChoice,
+    pub(crate) open_office: crate::open_choices::OpenChoice,
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
@@ -1718,6 +1719,7 @@ impl Default for Settings {
             open_pdf: crate::open_choices::OpenChoice::Windows,
             open_markdown: crate::open_choices::OpenChoice::Windows,
             open_image: crate::open_choices::OpenChoice::Windows,
+            open_office: crate::open_choices::OpenChoice::Windows,
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
             insecure_http: Vec::new(),
@@ -3564,7 +3566,7 @@ fn parse_noting(bytes: &[u8], path: &Path) -> Option<(Settings, Vec<String>)> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 15;
+const SETTINGS_VERSION: u32 = 16;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3584,6 +3586,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_13,
     Settings::migrate_to_14,
     Settings::migrate_to_15,
+    Settings::migrate_to_16,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -4041,6 +4044,14 @@ impl Settings {
         self.start_location = StartLocation::LastSession;
     }
 
+    /// Version 15 to 16: Settings › Open files gains Office documents (`open_office`).
+    /// A version-15 file has no such key, so the default stands — the Windows default
+    /// app, as Office files opened before; a key found in an older file (written by
+    /// hand) is not a choice the user made in Settings and is reset the same way.
+    fn migrate_to_16(&mut self, _bytes: &[u8]) {
+        self.open_office = crate::open_choices::OpenChoice::Windows;
+    }
+
     /// What a double-click opens `path` with (`open_choices.rs`); the Windows default
     /// app for a kind Tetra has no viewer for.
     pub(crate) fn open_choice_for(&self, path: &Path) -> &crate::open_choices::OpenChoice {
@@ -4049,6 +4060,7 @@ impl Settings {
             Some(OpenKind::Pdf) => &self.open_pdf,
             Some(OpenKind::Markdown) => &self.open_markdown,
             Some(OpenKind::Image) => &self.open_image,
+            Some(OpenKind::Office) => &self.open_office,
             None => &crate::open_choices::OpenChoice::Windows,
         }
     }
@@ -4064,6 +4076,7 @@ impl Settings {
             OpenKind::Pdf => self.open_pdf = choice,
             OpenKind::Markdown => self.open_markdown = choice,
             OpenKind::Image => self.open_image = choice,
+            OpenKind::Office => self.open_office = choice,
         }
     }
 
@@ -4352,6 +4365,7 @@ impl Settings {
         from.open_markdown =
             crate::open_choices::imported(&self.open_markdown, &from.open_markdown);
         from.open_image = crate::open_choices::imported(&self.open_image, &from.open_image);
+        from.open_office = crate::open_choices::imported(&self.open_office, &from.open_office);
         if offered.external_copy.is_some() {
             from.external_copy.clone_from(&self.external_copy);
         }
@@ -4840,6 +4854,49 @@ mod tests {
         save(&path, &chosen).unwrap();
         let again = load(&path).unwrap();
         assert_eq!(again.start_location, StartLocation::HomePage);
+        assert_eq!(again.version, SETTINGS_VERSION);
+    }
+
+    /// Office documents join Settings › Open files at version 16: an older file keeps
+    /// opening them with the Windows default app (the behavior before), a choice made at
+    /// version 16 is kept, and the other kinds' choices are untouched either way.
+    #[test]
+    fn office_open_choice_defaults_to_windows_and_keeps_a_choice() {
+        use crate::open_choices::OpenChoice;
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        assert_eq!(Settings::default().open_office, OpenChoice::Windows);
+        for version in [0, 13, 15] {
+            let old = read(
+                format!(
+                    r#"{{"version": {version}, "open_pdf": {{"kind": "tetra"}}, "open_office": {{"kind": "tetra"}}}}"#
+                )
+                .as_bytes(),
+            );
+            assert_eq!(
+                old.open_office,
+                OpenChoice::Windows,
+                "version {version} had no Office choice to keep"
+            );
+            assert_eq!(old.open_pdf, OpenChoice::Tetra, "other kinds stand");
+            assert_eq!(old.version, SETTINGS_VERSION);
+        }
+        let kept = read(br#"{"version": 16, "open_office": {"kind": "tetra"}}"#);
+        assert_eq!(kept.open_office, OpenChoice::Tetra);
+        assert_eq!(
+            kept.open_choice_for(Path::new("a.docx")),
+            &OpenChoice::Tetra
+        );
+        assert_eq!(
+            kept.open_choice_for(Path::new("a.dotx")),
+            &OpenChoice::Windows,
+            "templates have no Tetra viewer"
+        );
+        // A choice sticks across a save and reload.
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        save(&path, &kept).unwrap();
+        let again = load(&path).unwrap();
+        assert_eq!(again.open_office, OpenChoice::Tetra);
         assert_eq!(again.version, SETTINGS_VERSION);
     }
 

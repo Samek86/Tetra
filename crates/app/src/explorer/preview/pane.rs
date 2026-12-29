@@ -116,6 +116,7 @@ enum ViewerKind {
     Pdf,
     Markdown,
     Image,
+    Office,
 }
 
 impl ViewerKind {
@@ -124,6 +125,7 @@ impl ViewerKind {
             Self::Pdf => "pdf",
             Self::Markdown => "md",
             Self::Image => "image",
+            Self::Office => "office",
         }
     }
 }
@@ -150,6 +152,9 @@ pub(crate) enum PreviewEvent {
     OpenMarkdownViewer { path: PathBuf, close_look: bool },
     /// Open an image in Tetra's own viewer window. Quick Look closes first when `close_look`.
     OpenImageViewer { path: PathBuf, close_look: bool },
+    /// Open an Office document in Tetra's own viewer window. Quick Look closes first when
+    /// `close_look`.
+    OpenOfficeViewer { path: PathBuf, close_look: bool },
     /// Open with the Windows default app whatever the per-kind choice says: the labeled
     /// pair's second button. Quick Look closes first when `close_look`.
     OpenDefaultApp { path: PathBuf, close_look: bool },
@@ -393,6 +398,9 @@ pub(crate) struct Previewer {
     /// The picture shown before the item now loading: Quick Look keeps drawing it while the next
     /// one loads, rather than a blank stage between them (#1184). Until anything else is shown.
     pub(super) leaving: Option<Preview>,
+    /// The last Office document rendered, kept for a return to the same file unchanged, so
+    /// its MiruOffice entity isn't opened (and parsed) again. One document bounds the memory.
+    pub(super) office_cache: Option<super::office_view::CachedOffice>,
 }
 
 impl Previewer {
@@ -427,6 +435,7 @@ impl Previewer {
             look_card_press: false,
             folder_total: super::folder_total::FolderTotal::default(),
             leaving: None,
+            office_cache: None,
         }
     }
 
@@ -677,6 +686,17 @@ impl PreviewPane {
         Self::open_buttons(prefix, ViewerKind::Image, cx)
     }
 
+    /// Whether the item on screen is an Office document Tetra's viewer opens: like a PDF it
+    /// gets the labeled open pair. Templates (.dotx, .xltx) and .xlsb have no viewer, so
+    /// they keep the plain Open.
+    pub(super) fn is_office(preview: &Preview) -> bool {
+        !preview.entry.is_dir_like() && super::office_view::supported(&preview.entry.name)
+    }
+
+    pub(super) fn office_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        Self::open_buttons(prefix, ViewerKind::Office, cx)
+    }
+
     fn open_buttons(prefix: &'static str, kind: ViewerKind, cx: &mut Context<Self>) -> AnyElement {
         use crate::components::{Button, ButtonSize, ButtonVariant};
         let tag = kind.tag();
@@ -718,6 +738,12 @@ impl PreviewPane {
                                     close_look,
                                 });
                             }
+                            ViewerKind::Office => {
+                                cx.emit(PreviewEvent::OpenOfficeViewer {
+                                    path: p.path.clone(),
+                                    close_look,
+                                });
+                            }
                         }
                     }
                     cx.stop_propagation();
@@ -752,7 +778,10 @@ impl PreviewPane {
     /// Open is the labeled pair under the title instead.
     pub(super) fn pane_actions(preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
         let is_dir = preview.entry.is_dir_like();
-        let is_pdf = Self::is_pdf(preview) || Self::is_markdown(preview) || Self::is_image(preview);
+        let is_pdf = Self::is_pdf(preview)
+            || Self::is_markdown(preview)
+            || Self::is_image(preview)
+            || Self::is_office(preview);
         div()
             .flex()
             .flex_none()
@@ -1330,6 +1359,8 @@ impl PreviewPane {
                 super::office::sheet_grid(view, false, scroll, Some(bars))
             }
             PreviewBody::Slides(view) => super::office::slides_pane(view, select),
+            // MiruOffice scrolls and zooms inside the entity; no pane scrollbar over it.
+            PreviewBody::Office(view) => div().size_full().child(view.clone()).into_any_element(),
             PreviewBody::Loading(since) if media_loading(&preview.path, &preview.entry) => {
                 media_placeholder(*since, &preview.path, &preview.entry)
             }
@@ -2051,6 +2082,9 @@ impl PreviewPane {
             })
             .when(Self::is_image(preview), |d| {
                 d.child(div().flex_none().child(Self::image_open_pair("pane", cx)))
+            })
+            .when(Self::is_office(preview), |d| {
+                d.child(div().flex_none().child(Self::office_open_pair("pane", cx)))
             })
             .child(self.pane_info_block(preview, window, cx))
             .into_any_element()

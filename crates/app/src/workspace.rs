@@ -200,6 +200,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     crate::pdf_viewer::bind_keys(cx);
     crate::md_viewer::bind_keys(cx);
     crate::image_viewer::bind_keys(cx);
+    crate::office_viewer::bind_keys(cx);
     crate::rename_batch::bind_keys(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),

@@ -1,8 +1,8 @@
 //! Per-kind choices for what a double-click (or Enter) in Tetra opens a file with:
 //! Tetra's own viewer, the Windows default app, or a program the user named. There are
-//! three kinds — PDF, Markdown and images (camera raw included) — the types Tetra has a
-//! viewer for. Tetra-internal only — Windows file associations are never read or changed
-//! here. The default keeps the existing behavior (the Windows default app).
+//! four kinds — PDF, Markdown, images (camera raw included) and Office documents — the
+//! types Tetra has a viewer for. Tetra-internal only — Windows file associations are never
+//! read or changed here. The default keeps the existing behavior (the Windows default app).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -48,11 +48,18 @@ pub(crate) enum OpenKind {
     Pdf,
     Markdown,
     Image,
+    Office,
 }
 
 /// The extensions of each kind (lowercase, no dot): exactly the types Tetra's viewers
 /// open. Images include camera raw, which the image viewer shows from the embedded
-/// preview.
+/// preview. Office is the Open XML kinds and the old binary formats MiruOffice opens;
+/// templates it doesn't (.dotx, .xltx and their macro forms) and .xlsb aren't here, so
+/// they keep the Windows default app, as before.
+pub(crate) const OFFICE_EXTS: &[&str] = &[
+    "docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "doc", "dot",
+    "xls", "xlt", "ppt", "pps", "pot",
+];
 const PDF_EXTS: &[&str] = &["pdf"];
 const MARKDOWN_EXTS: &[&str] = &["md", "markdown"];
 const IMAGE_EXTS: &[&str] = &[
@@ -68,12 +75,13 @@ impl OpenKind {
             Self::Pdf => PDF_EXTS,
             Self::Markdown => MARKDOWN_EXTS,
             Self::Image => IMAGE_EXTS,
+            Self::Office => OFFICE_EXTS,
         }
     }
 
     /// The kind of `ext` (lowercase, no dot), when Tetra has a viewer for it.
     pub(crate) fn of_extension(ext: &str) -> Option<Self> {
-        [Self::Pdf, Self::Markdown, Self::Image]
+        [Self::Pdf, Self::Markdown, Self::Image, Self::Office]
             .into_iter()
             .find(|kind| kind.extensions().contains(&ext))
     }
@@ -139,24 +147,48 @@ mod tests {
 
     #[test]
     fn every_kind_extension_has_a_tetra_viewer() {
-        for kind in [OpenKind::Pdf, OpenKind::Markdown, OpenKind::Image] {
+        for kind in [
+            OpenKind::Pdf,
+            OpenKind::Markdown,
+            OpenKind::Image,
+            OpenKind::Office,
+        ] {
             for ext in kind.extensions() {
                 assert_eq!(OpenKind::of_extension(ext), Some(kind), "{ext}");
                 let file_kind = arke_core::filetype::kind_for_extension(ext);
-                assert!(
-                    matches!(
+                use arke_core::filetype::FileKind;
+                let known = match kind {
+                    OpenKind::Pdf => file_kind == FileKind::Pdf,
+                    OpenKind::Markdown => file_kind == FileKind::Text,
+                    OpenKind::Image => file_kind == FileKind::Image,
+                    // The macro and old-template Office kinds (.docm, .ppsx, .dot…)
+                    // have no file kind of their own yet.
+                    OpenKind::Office => matches!(
                         file_kind,
-                        arke_core::filetype::FileKind::Pdf
-                            | arke_core::filetype::FileKind::Text
-                            | arke_core::filetype::FileKind::Image
+                        FileKind::Document
+                            | FileKind::Spreadsheet
+                            | FileKind::Presentation
+                            | FileKind::Other
                     ),
-                    "{ext}: {file_kind:?}"
-                );
+                };
+                assert!(known, "{ext}: {file_kind:?}");
             }
         }
         assert_eq!(OpenKind::of_path(Path::new("a.PDF")), Some(OpenKind::Pdf));
         assert_eq!(OpenKind::of_path(Path::new("a.cr3")), Some(OpenKind::Image));
         assert_eq!(OpenKind::of_path(Path::new("a.txt")), None);
+        assert_eq!(
+            OpenKind::of_path(Path::new("a.DOCX")),
+            Some(OpenKind::Office)
+        );
+        assert_eq!(
+            OpenKind::of_path(Path::new("a.xls")),
+            Some(OpenKind::Office)
+        );
+        // Templates and .xlsb have no Tetra viewer: no kind, so the default app keeps them.
+        assert_eq!(OpenKind::of_path(Path::new("a.dotx")), None);
+        assert_eq!(OpenKind::of_path(Path::new("a.xltx")), None);
+        assert_eq!(OpenKind::of_path(Path::new("a.xlsb")), None);
     }
 
     #[test]

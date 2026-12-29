@@ -1653,6 +1653,50 @@ does there. Ported code, keeping the original file and function names where prac
 
 No PoitoMark2 assets (fonts, icons, images) are copied.
 
+## MiruOffice (Office rendering, AGPL-3.0-only) and silurus (MIT)
+
+- MiruOffice: <https://github.com/Samek86/MiruOffice>, pinned by revision in
+  `Cargo.toml` (561a45a47418f7ef7c9c6ce8437661377f8eeec6)
+- License: AGPL-3.0-only, the same license as Tetra; Copyright (c) Samek86
+
+Tetra links MiruOffice's `miruoffice-gpui` crate (with its `legacy` feature) to
+render Word, Excel and PowerPoint documents — the Open XML kinds and the old
+binary formats (.doc, .xls, .ppt) — in the preview pane, Quick Look and Tetra's
+Office viewer window. It is used unmodified as a library; macros in documents
+are never run. Its full license text is Tetra's own [LICENSE](LICENSE), and
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) lists its crates.
+
+MiruOffice's document parsers come from silurus
+(office-open-xml-viewer, <https://github.com/yukiyokotani/office-open-xml-viewer>,
+commit e68412edb3e58dc0422136a2fcc03f864507d3bf), vendored into MiruOffice as
+the `ooxml-common`, `xlsx-model`, `xlsx-parser`, `docx-model`, `docx-parser`,
+`pptx-model`, `pptx-parser` and `legacy-office-parser` crates with the wasm
+bindings removed. silurus is MIT-licensed:
+
+```text
+MIT License
+
+Copyright (c) 2026 Yuki Yokotani
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Other dependencies
 
 `image`, `zip`, `tar`, `flate2`, `sevenz-rust2` (7z read and write, Apache-2.0; the `compress`

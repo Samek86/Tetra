@@ -850,23 +850,23 @@ impl Explorer {
         match choice {
             OpenChoice::Windows => false,
             OpenChoice::Tetra => {
-                let ext = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map_or_else(String::new, str::to_ascii_lowercase);
-                if crate::open_choices::OpenKind::of_extension(&ext).is_none() {
+                use crate::open_choices::OpenKind;
+                let Some(kind) = OpenKind::of_path(path) else {
                     return false;
-                }
+                };
                 crate::search_history::SearchHistory::record(path, false, cx);
-                match arke_core::filetype::kind_for_extension(&ext) {
-                    arke_core::filetype::FileKind::Pdf => {
+                match kind {
+                    OpenKind::Pdf => {
                         crate::pdf_viewer::open(path.to_path_buf(), 0, self.services.clone(), cx);
                     }
-                    arke_core::filetype::FileKind::Image => {
+                    OpenKind::Image => {
                         crate::image_viewer::open(path.to_path_buf(), self.services.clone(), cx);
                     }
-                    _ => {
+                    OpenKind::Markdown => {
                         crate::md_viewer::open(path.to_path_buf(), self.services.clone(), cx);
+                    }
+                    OpenKind::Office => {
+                        crate::office_viewer::open(path.to_path_buf(), self.services.clone(), cx);
                     }
                 }
                 true

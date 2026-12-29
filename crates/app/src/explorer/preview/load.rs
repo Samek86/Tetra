@@ -709,7 +709,10 @@ enum Refused {
 /// Whether the preview of a file in an archive is made from a copy on the disk: by Windows, or
 /// by reading here and there in the file. Everything else is read out of the archive as it is.
 fn wants_file(kind: FileKind, entry: &Entry) -> bool {
-    if arke_core::office::office_kind(&entry.name).is_some() {
+    // Office documents are read as bytes out of the archive, rendered or fallback alike.
+    if arke_core::office::office_kind(&entry.name).is_some()
+        || super::office_view::supported(&entry.name)
+    {
         return false;
     }
     // A design file first: an .epub is a zip by its bytes, but its cover is the
@@ -794,6 +797,11 @@ pub(super) fn load(
     let size = entry.size;
     if entry.is_dir_like() {
         return load_folder(fs, path, show_hidden, sort);
+    }
+    // Office documents render in MiruOffice; the templates it doesn't open keep Arke's own
+    // preview below, and a file it refuses falls back to it too (see `handle_preview`).
+    if super::office_view::supported(&entry.name) {
+        return super::office_view::load(fs, path, size, &entry.name);
     }
     if let Some(office) = arke_core::office::office_kind(&entry.name) {
         return load_office(fs, path, size, office, 0);
@@ -1127,6 +1135,25 @@ impl PreviewPane {
             );
             return;
         }
+        // The Office document rendered last, unchanged: its entity (and parse) is reused
+        // instead of reading and opening the file again.
+        if super::office_view::supported(&entry.name)
+            && let Some(view) = self
+                .previewer
+                .office_cache
+                .as_ref()
+                .and_then(|cached| cached.get(&path, &entry))
+        {
+            self.set_preview(
+                Some(Preview {
+                    path,
+                    entry,
+                    body: PreviewBody::Office(view),
+                }),
+                cx,
+            );
+            return;
+        }
         self.set_preview(
             Some(Preview {
                 path: path.clone(),
@@ -1298,6 +1325,16 @@ impl PreviewPane {
         if loading && picture_shown {
             self.previewer.leaving = self.preview.take();
         }
+        // The Office document going away is kept (one) for a return to the same file.
+        if let Some(going) = &self.preview
+            && let PreviewBody::Office(view) = &going.body
+        {
+            self.previewer.office_cache = Some(super::office_view::CachedOffice::new(
+                going.path.clone(),
+                &going.entry,
+                view.clone(),
+            ));
+        }
         match self.preview.take() {
             Some(Preview {
                 body: PreviewBody::Image { image, .. },
@@ -1360,6 +1397,20 @@ impl PreviewPane {
         // What was loading is in: the picture kept on the stage meanwhile goes.
         self.release_leaving(cx);
         let folder = matches!(data, PreviewData::Folder { .. });
+        // An Office file MiruOffice refuses falls back to Arke's own preview, read for the
+        // same generation; the item it belongs to is named here, before the body is set.
+        let office_item = matches!(data, PreviewData::Office { .. })
+            .then(|| {
+                self.preview.as_ref().map(|p| {
+                    (
+                        p.path.clone(),
+                        p.entry.clone(),
+                        Arc::clone(&self.services.fs),
+                        self.events_tx.clone(),
+                    )
+                })
+            })
+            .flatten();
         if let Some(preview) = self.preview.as_mut() {
             preview.body = match data {
                 PreviewData::Image {
@@ -1432,6 +1483,20 @@ impl PreviewPane {
                 PreviewData::Slides { deck, thumb } => {
                     PreviewBody::Slides(SlidesView::new(deck, thumb))
                 }
+                PreviewData::Office { bytes, name } => {
+                    match miruoffice_gpui::open_document(bytes, &name, cx) {
+                        Ok(view) => PreviewBody::Office(view),
+                        Err(err) => {
+                            // Encrypted, oversize, a container that doesn't match its
+                            // extension: Arke's own preview (or the kind icon) instead.
+                            log::info!("office render of {name} refused: {err}");
+                            if let Some((path, entry, fs, tx)) = office_item {
+                                Self::request_office_fallback(generation, path, entry, fs, tx);
+                            }
+                            PreviewBody::Loading(std::time::Instant::now())
+                        }
+                    }
+                }
                 PreviewData::Unreadable(reason) => PreviewBody::Unreadable(reason.into()),
                 PreviewData::Locked => PreviewBody::Locked,
                 PreviewData::Nothing => PreviewBody::Nothing,
@@ -1445,6 +1510,25 @@ impl PreviewPane {
         if folder {
             self.start_folder_total(cx);
         }
+    }
+
+    /// MiruOffice refused an Office file: Arke's own preview of it (the old binary formats
+    /// have none, so the kind icon), read in the background for the same generation, so a
+    /// result for an item the user has moved on from is dropped as any other.
+    fn request_office_fallback(
+        generation: u64,
+        path: PathBuf,
+        entry: Entry,
+        fs: Arc<dyn Fs>,
+        tx: flume::Sender<AppEvent>,
+    ) {
+        spawn_thread("preview-office-fallback", move || {
+            let data = match arke_core::office::office_kind(&entry.name) {
+                Some(kind) => load_office(&*fs, &path, entry.size, kind, 0),
+                None => PreviewData::Nothing,
+            };
+            let _ = tx.send(AppEvent::Preview { generation, data });
+        });
     }
 
     /// The pictures of the Markdown file on screen, decoded after its text (#554).

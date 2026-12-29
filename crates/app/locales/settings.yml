@@ -2692,6 +2692,30 @@ settings.open_files_image_formats:
   fr: PNG, JPEG, GIF, WebP, SVG, HEIC, AVIF, JPEG XL, PSD, RAW d’appareil photo…
   ko: PNG, JPEG, GIF, WebP, SVG, HEIC, AVIF, JPEG XL, PSD, 카메라 RAW…
   th: PNG, JPEG, GIF, WebP, SVG, HEIC, AVIF, JPEG XL, PSD, RAW จากกล้อง…
+settings.open_files_office:
+  en: Office documents
+  zh-TW: Office 文件
+  zh-CN: Office 文档
+  de: Office-Dokumente
+  es: Documentos de Office
+  pt-BR: Documentos do Office
+  ja: Officeドキュメント
+  ru: Документы Office
+  fr: Documents Office
+  ko: Office 문서
+  th: เอกสาร Office
+settings.open_files_office_formats:
+  en: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  zh-TW: Word、Excel、PowerPoint（.docx、.xlsx、.pptx、.doc、.xls、.ppt…）
+  zh-CN: Word、Excel、PowerPoint（.docx、.xlsx、.pptx、.doc、.xls、.ppt…）
+  de: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  es: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  pt-BR: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  ja: Word、Excel、PowerPoint（.docx、.xlsx、.pptx、.doc、.xls、.ppt…）
+  ru: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  fr: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  ko: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
+  th: Word, Excel, PowerPoint (.docx, .xlsx, .pptx, .doc, .xls, .ppt…)
 settings.open_choice_windows:
   en: Windows default app
   zh-TW: Windows 預設應用程式

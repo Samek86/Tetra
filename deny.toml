@@ -23,6 +23,9 @@ allow = [
   "ISC",
   "MIT",
   "MIT-0",
+  # MiruOffice (the Office viewer/preview renderer, Samek86): AGPL-3.0 like Tetra itself.
+  # Its parsers are silurus (MIT); see THIRD_PARTY_NOTICES.md.
+  "AGPL-3.0-only",
   "MPL-2.0",
   "Unicode-3.0",
   "Unlicense",
@@ -62,6 +65,10 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# pito-codecs (video conversion, MIT) is not on crates.io; this one repository, pinned by
-# revision in Cargo.toml, is the only git dependency allowed.
-allow-git = ["https://github.com/gmrdad82/pito-codecs"]
+# pito-codecs (video conversion, MIT) and MiruOffice (Office rendering, AGPL-3.0) are not
+# on crates.io; these two repositories, pinned by revision in Cargo.toml, are the only git
+# dependencies allowed.
+allow-git = [
+  "https://github.com/gmrdad82/pito-codecs",
+  "https://github.com/Samek86/MiruOffice",
+]
