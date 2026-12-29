@@ -847,7 +847,13 @@ pub(super) fn load(
         }
         FileKind::Image if size <= arke_core::filetype::MAX_THUMBNAIL_SOURCE => {
             let Ok(bytes) = fs.read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE) else {
-                return PreviewData::Nothing;
+                // A HEIC Tetra couldn't even read still gets Windows' chance, as it
+                // did before Tetra decoded HEIC itself.
+                return if matches!(entry.extension(), "heic" | "heif") {
+                    windows_picture(fs, shell, path, entry)
+                } else {
+                    PreviewData::Nothing
+                };
             };
             match arke_core::thumbs::decode_photo(&bytes, IMAGE_SIDE) {
                 Ok(photo) => photo_data(photo),
