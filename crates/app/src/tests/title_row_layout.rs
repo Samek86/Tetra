@@ -288,7 +288,11 @@ fn double_clicking_the_brand_or_the_empty_title_row_toggles_maximized(cx: &mut T
     }
 
     // The full sidebar's brand row: the brand and the empty stretch after the
-    // navigation buttons.
+    // navigation buttons. The bookmarks tree goes back on top first, or the brand
+    // stays over it and the brand row has no logo.
+    change(cx, |s| {
+        s.bookmarks_bar_place = BookmarksBarPlace::Top;
+    });
     places_sidebar(cx);
     settle(cx);
     let mark = bounds(cx, "brand-mark").center();

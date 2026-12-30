@@ -432,6 +432,7 @@ impl TestWindow {
         self.0.lock().window_zooms
     }
 
+    /// Arke: whether the window is maximized now.
     pub fn maximized(&self) -> bool {
         self.0.lock().is_maximized
     }
