@@ -1849,7 +1849,7 @@ fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
 }
 
 /// Whether Windows can mount this file as a drive: ISO, VHD, VHDX, or IMG.
-pub(super) fn is_mountable_image(path: &std::path::Path) -> bool {
+fn is_mountable_image(path: &std::path::Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         matches!(
             e.to_ascii_lowercase().as_str(),
