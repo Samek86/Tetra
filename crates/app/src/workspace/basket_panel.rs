@@ -31,7 +31,9 @@ use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 
 const BOTTOM_DEFAULT: f32 = 180.;
-const BOTTOM_MIN: f32 = 96.;
+/// The header, one row of icon tiles and the footer, no less: below this the tiles
+/// would be clipped between them with no room to scroll.
+const BOTTOM_MIN: f32 = 168.;
 const BOTTOM_MAX: f32 = 480.;
 const RIGHT_DEFAULT: f32 = 320.;
 const RIGHT_MIN: f32 = 220.;
@@ -86,6 +88,17 @@ impl Workspace {
             store.update(|settings| settings.basket_place = place, cx);
         });
         self.show_file_basket(cx);
+    }
+
+    /// The right panel's width as drawn, or nothing while it is closed or remembered
+    /// elsewhere. The bookmarks tree's edge, when that tree is on the right, sits left
+    /// of this panel, not at the window's edge.
+    pub(super) fn basket_right_panel_width(&self, cx: &gpui::App) -> gpui::Pixels {
+        if self.basket_panel_open && Self::basket_place(cx) == BasketPlace::Right {
+            theme::scaled_px(self.basket_size(BasketPlace::Right, cx))
+        } else {
+            px(0.)
+        }
     }
 
     fn basket_size(&self, place: BasketPlace, cx: &gpui::App) -> f32 {
@@ -289,13 +302,11 @@ impl Workspace {
                     }))
                     .into_any_element()
             };
-        div()
-            .flex_none()
-            .h(theme::s_20() + theme::s_16())
-            .px(theme::s_12())
+        let title = div()
             .flex()
             .items_center()
             .gap(theme::s_8())
+            .min_w_0()
             .child(
                 svg()
                     .path(Icon::Shelf.path())
@@ -305,16 +316,23 @@ impl Workspace {
             )
             .child(
                 div()
+                    .truncate()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .child(t!("basket.title").into_owned()),
             )
             .child(
                 div()
+                    .flex_none()
                     .text_size(theme::fs_12())
                     .text_color(theme::text_muted())
                     .child(t!("basket.count", count = count).into_owned()),
             )
-            .child(div().flex_1())
+            .into_any_element();
+        let places = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_8())
             .child(place_button(
                 "basket-place-window",
                 t!("basket.place_window").into_owned(),
@@ -333,17 +351,52 @@ impl Workspace {
                 BasketPlace::Right,
                 cx,
             ))
-            .child(
-                IconButton::new("basket-panel-close", Icon::Close, t!("basket.close"))
-                    .size(IconButtonSize::Small)
-                    .quiet()
-                    .into_div()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.basket_panel_open = false;
-                        cx.notify();
-                    })),
-            )
-            .into_any_element()
+            .into_any_element();
+        let close = IconButton::new("basket-panel-close", Icon::Close, t!("basket.close"))
+            .size(IconButtonSize::Small)
+            .quiet()
+            .into_div()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.basket_panel_open = false;
+                cx.notify();
+            }))
+            .into_any_element();
+        // Along the bottom there is room for one row. At the right edge the title and
+        // the three place buttons do not fit side by side even at the default width
+        // (in Japanese they need well over 320), so the buttons take a row of their
+        // own under the title instead of running off the panel.
+        match place {
+            BasketPlace::Right => div()
+                .flex_none()
+                .px(theme::s_12())
+                .py(theme::s_8())
+                .flex()
+                .flex_col()
+                .gap(theme::s_8())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .child(title)
+                        .child(div().flex_1())
+                        .child(close),
+                )
+                .child(places)
+                .into_any_element(),
+            _ => div()
+                .flex_none()
+                .h(theme::s_20() + theme::s_16())
+                .px(theme::s_12())
+                .flex()
+                .items_center()
+                .gap(theme::s_8())
+                .child(title)
+                .child(div().flex_1())
+                .child(places)
+                .child(close)
+                .into_any_element(),
+        }
     }
 
     fn basket_footer(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -486,7 +539,9 @@ impl Workspace {
         ))
     }
 
-    /// Bottom panel: one row of icon tiles, scrolling sideways.
+    /// Bottom panel: icon tiles wrapping into as many rows as its height holds,
+    /// scrolling down for the rest. (One sideways row would leave a taller panel
+    /// empty under the tiles.)
     fn basket_tiles(&self, items: Vec<ShelfItem>, cx: &mut Context<Self>) -> AnyElement {
         if items.is_empty() {
             return div()
@@ -500,12 +555,14 @@ impl Workspace {
         }
         div()
             .id("basket-panel-tiles")
+            .debug_selector(|| "basket-panel-tiles".to_owned())
             .flex_1()
             .min_h_0()
-            .overflow_x_scroll()
+            .overflow_y_scroll()
             .px(theme::s_12())
             .py(theme::s_8())
             .flex()
+            .flex_wrap()
             .items_start()
             .gap(theme::s_8())
             .children(items.into_iter().map(|item| self.basket_tile(item, cx)))
@@ -584,6 +641,7 @@ impl Workspace {
         }
         div()
             .id("basket-panel-rows")
+            .debug_selector(|| "basket-panel-rows".to_owned())
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()

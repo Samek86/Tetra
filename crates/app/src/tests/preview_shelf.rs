@@ -1428,8 +1428,15 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\p", vec![file("a.txt", 5)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
     cx.run_until_parked();
+    cx.update(|_, cx| {
+        ShelfStore::global(cx).update(cx, |store, cx| {
+            store.add([(PathBuf::from(r"C:\p\a.txt"), false)], cx);
+        });
+    });
+    cx.run_until_parked();
     assert!(cx.debug_bounds("file-basket-bottom").is_none());
     assert!(cx.debug_bounds("file-basket-right").is_none());
+    let viewport = cx.update(|window, _| window.viewport_size());
 
     ws.update(cx, |ws, cx| {
         ws.set_basket_place(crate::settings::BasketPlace::Bottom, cx);
@@ -1437,8 +1444,60 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let bottom = cx.debug_bounds("file-basket-bottom").expect("bottom panel");
     assert!(cx.debug_bounds("file-basket-right").is_none());
-    // Full width: it starts at the window's left edge, under the sidebar too.
+    // Full width along the window's bottom edge: under the sidebar, the favorites,
+    // the vertical tabs and every pane, status rows included, ignoring how the
+    // panes are split.
     assert!(bottom.left() < gpui::px(2.), "{bottom:?}");
+    assert!(
+        (bottom.right() - viewport.width).abs() < gpui::px(2.),
+        "{bottom:?} in {viewport:?}"
+    );
+    assert!(
+        (bottom.bottom() - viewport.height).abs() < gpui::px(2.),
+        "{bottom:?} in {viewport:?}"
+    );
+    if let Some(status) = cx.debug_bounds("status-row") {
+        assert!(
+            bottom.top() >= status.bottom() - gpui::px(2.),
+            "bottom {bottom:?} under status {status:?}"
+        );
+    }
+    // Items as icons there, not as the list.
+    assert!(cx.debug_bounds("basket-panel-tiles").is_some());
+    assert!(cx.debug_bounds("basket-panel-rows").is_none());
+
+    // Dragging its top edge up makes it taller, and the height is remembered.
+    let edge = cx
+        .debug_bounds("basket-bottom-edge")
+        .expect("bottom edge")
+        .center();
+    cx.simulate_mouse_down(edge, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.simulate_mouse_move(
+        gpui::point(edge.x, edge.y - gpui::px(60.)),
+        gpui::MouseButton::Left,
+        gpui::Modifiers::none(),
+    );
+    cx.simulate_mouse_up(
+        gpui::point(edge.x, edge.y - gpui::px(60.)),
+        gpui::MouseButton::Left,
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+    let saved_height = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .basket_bottom_height
+    });
+    assert!(
+        (saved_height - (f32::from(bottom.size.height) + 60.)).abs() < 2.,
+        "saved {saved_height} for {bottom:?}"
+    );
+    let taller = cx.debug_bounds("file-basket-bottom").expect("bottom panel");
+    assert!(
+        (taller.size.height - bottom.size.height - gpui::px(60.)).abs() < gpui::px(2.),
+        "{taller:?} after {bottom:?}"
+    );
 
     // Opening again closes the panel; opening once more reopens it at the bottom,
     // because that place is remembered.
@@ -1456,6 +1515,26 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("file-basket-bottom").is_none());
     let right = cx.debug_bounds("file-basket-right").expect("right panel");
     assert!(right.size.width > gpui::px(200.), "{right:?}");
+    // At the window's right edge, items as a list there, and every place button
+    // inside the panel (the header wraps them under the title at this width).
+    assert!(
+        (right.right() - viewport.width).abs() < gpui::px(2.),
+        "{right:?} in {viewport:?}"
+    );
+    assert!(cx.debug_bounds("basket-panel-rows").is_some());
+    assert!(cx.debug_bounds("basket-panel-tiles").is_none());
+    for id in [
+        "basket-place-window",
+        "basket-place-bottom",
+        "basket-place-right",
+    ] {
+        let button = cx.debug_bounds(id).expect("place button");
+        assert!(
+            button.left() >= right.left() - gpui::px(2.)
+                && button.right() <= right.right() + gpui::px(2.),
+            "{id} {button:?} inside {right:?}"
+        );
+    }
     let place = cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
             .read(cx)

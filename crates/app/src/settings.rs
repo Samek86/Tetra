@@ -1457,7 +1457,7 @@ pub(crate) struct Settings {
     /// Where the file basket opens, remembered from the last place it was opened or moved to.
     pub(crate) basket_place: BasketPlace,
     /// Dragged height of the basket's bottom panel at 100% scale; 0 is the default (180).
-    /// Clamped to 96..=480 when applied.
+    /// Clamped to 168..=480 when applied.
     pub(crate) basket_bottom_height: f32,
     /// Dragged width of the basket's right panel at 100% scale; 0 is the default (320).
     /// Clamped to 220..=560 when applied.
