@@ -2156,7 +2156,7 @@ dependencies = [
 [[package]]
 name = "docx-model"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "ooxml-common",
  "serde",
@@ -2165,7 +2165,7 @@ dependencies = [
 [[package]]
 name = "docx-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "docx-model",
  "ooxml-common",
@@ -4718,7 +4718,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 [[package]]
 name = "legacy-office-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "docx-model",
  "flate2",
@@ -5051,12 +5051,12 @@ dependencies = [
 [[package]]
 name = "miruoffice-core"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 
 [[package]]
 name = "miruoffice-gpui"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "docx-model",
  "docx-parser",
@@ -5075,7 +5075,7 @@ dependencies = [
 [[package]]
 name = "miruoffice-layout"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "docx-model",
  "miruoffice-core",
@@ -5886,7 +5886,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 [[package]]
 name = "ooxml-common"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -6499,7 +6499,7 @@ checksum = "cd4acc8d264ea385db64ccfdcdfd5909ee9eda0975666723d59f3bfec80b3611"
 [[package]]
 name = "pptx-model"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "ooxml-common",
  "serde",
@@ -6508,7 +6508,7 @@ dependencies = [
 [[package]]
 name = "pptx-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "ooxml-common",
  "pptx-model",
@@ -10137,7 +10137,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 [[package]]
 name = "xlsx-model"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "ooxml-common",
  "serde",
@@ -10146,7 +10146,7 @@ dependencies = [
 [[package]]
 name = "xlsx-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=847e4f42605cd491b84f4566951a6048c723fc14#847e4f42605cd491b84f4566951a6048c723fc14"
+source = "git+https://github.com/Samek86/MiruOffice?rev=b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b#b253eb95e5d9d58a8f82dfdccf76b55e0399ac1b2605cd491b84f4566951a6048c723fc14"
 dependencies = [
  "ooxml-common",
  "quick-xml 0.41.0",
