@@ -937,7 +937,7 @@ impl PreviewPane {
         if let Some(number) = version.and_then(|v| v.version()) {
             rows.push((
                 t!("props.product_version").to_string(),
-                t!("props.version", version = number).into_owned(),
+                number,
             ));
         }
         if let Some(company) = version.and_then(|v| v.company.as_ref()) {
