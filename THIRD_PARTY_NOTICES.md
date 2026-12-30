@@ -1853,7 +1853,7 @@ Full license text: in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## heic-rs (MIT OR Apache-2.0)
 
-Used unmodified from crates.io (0.1.5, without its optional `parallel`/rayon feature)
+Used unmodified from crates.io (0.2.0, with its optional `parallel`/rayon feature)
 by arke-core to decode HEIC/HEIF pictures (thumbnails, preview, image viewer, and
 format conversion) in pure Rust: no libheif, no C code, and no `unsafe`
 (`#![forbid(unsafe_code)]` in the crate). Source:

@@ -7060,7 +7060,7 @@ Used by:
 - hashbrown 0.17.1 (https://github.com/rust-lang/hashbrown)
 - heapless 0.9.3 (https://github.com/rust-embedded/heapless)
 - heck 0.5.0 (https://github.com/withoutboats/heck)
-- heic-rs 0.1.5 (https://github.com/tbraun96/heic-rs)
+- heic-rs 0.2.0 (https://github.com/tbraun96/heic-rs)
 - httparse 1.10.1 (https://github.com/seanmonstar/httparse)
 - idna 1.1.0 (https://github.com/servo/rust-url/)
 - idna_adapter 1.2.2 (https://github.com/hsivonen/idna_adapter)
