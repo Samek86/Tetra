@@ -66,7 +66,7 @@ pub(super) fn load(fs: &dyn Fs, path: &Path, size: u64, name: &str) -> PreviewDa
             bytes,
             name: name.to_owned(),
         },
-        Err(_) => PreviewData::Nothing,
+        Err(_) => PreviewData::Nothing(None),
     }
 }
 

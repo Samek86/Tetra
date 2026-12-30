@@ -3463,6 +3463,150 @@ props.act_show:
   fr: Afficher dans le dossier
   ko: 폴더에서 표시
   th: แสดงในโฟลเดอร์
+props.details:
+  en: Details
+  zh-TW: 詳細資料
+  zh-CN: 详细信息
+  de: Details
+  es: Detalles
+  pt-BR: Detalhes
+  ja: 詳細
+  ru: Подробно
+  fr: Détails
+  ko: 자세히
+  th: รายละเอียด
+props.file_description:
+  en: File description
+  zh-TW: 檔案描述
+  zh-CN: 文件说明
+  de: Dateibeschreibung
+  es: Descripción del archivo
+  pt-BR: Descrição do arquivo
+  ja: ファイルの説明
+  ru: Описание файла
+  fr: Description du fichier
+  ko: 파일 설명
+  th: คำอธิบายไฟล์
+props.product_name:
+  en: Product name
+  zh-TW: 產品名稱
+  zh-CN: 产品名称
+  de: Produktname
+  es: Nombre del producto
+  pt-BR: Nome do produto
+  ja: 製品名
+  ru: Название продукта
+  fr: Nom du produit
+  ko: 제품 이름
+  th: ชื่อผลิตภัณฑ์
+props.file_version:
+  en: File version
+  zh-TW: 檔案版本
+  zh-CN: 文件版本
+  de: Dateiversion
+  es: Versión del archivo
+  pt-BR: Versão do arquivo
+  ja: ファイル バージョン
+  ru: Версия файла
+  fr: Version du fichier
+  ko: 파일 버전
+  th: เวอร์ชันไฟล์
+props.product_version:
+  en: Product version
+  zh-TW: 產品版本
+  zh-CN: 产品版本
+  de: Produktversion
+  es: Versión del producto
+  pt-BR: Versão do produto
+  ja: 製品バージョン
+  ru: Версия продукта
+  fr: Version du produit
+  ko: 제품 버전
+  th: เวอร์ชันผลิตภัณฑ์
+props.company:
+  en: Company
+  zh-TW: 公司
+  zh-CN: 公司
+  de: Firma
+  es: Empresa
+  pt-BR: Empresa
+  ja: 会社
+  ru: Компания
+  fr: Société
+  ko: 회사
+  th: บริษัท
+props.architecture:
+  en: Architecture
+  zh-TW: 架構
+  zh-CN: 体系结构
+  de: Architektur
+  es: Arquitectura
+  pt-BR: Arquitetura
+  ja: アーキテクチャ
+  ru: Архитектура
+  fr: Architecture
+  ko: 아키텍처
+  th: สถาปัตยกรรม
+props.original_name:
+  en: Original file name
+  zh-TW: 原始檔案名稱
+  zh-CN: 原始文件名
+  de: Ursprünglicher Dateiname
+  es: Nombre de archivo original
+  pt-BR: Nome de arquivo original
+  ja: 元のファイル名
+  ru: Исходное имя файла
+  fr: Nom de fichier d'origine
+  ko: 원래 파일 이름
+  th: ชื่อไฟล์ต้นฉบับ
+props.copyright:
+  en: Copyright
+  zh-TW: 著作權
+  zh-CN: 版权
+  de: Copyright
+  es: Copyright
+  pt-BR: Direitos autorais
+  ja: 著作権
+  ru: Авторские права
+  fr: Copyright
+  ko: 저작권
+  th: ลิขสิทธิ์
+props.comments:
+  en: Comments
+  zh-TW: 註解
+  zh-CN: 注释
+  de: Kommentare
+  es: Comentarios
+  pt-BR: Comentários
+  ja: コメント
+  ru: Комментарии
+  fr: Commentaires
+  ko: 설명
+  th: ความคิดเห็น
+props.language:
+  en: Language
+  zh-TW: 語言
+  zh-CN: 语言
+  de: Sprache
+  es: Idioma
+  pt-BR: Idioma
+  ja: 言語
+  ru: Язык
+  fr: Langue
+  ko: 언어
+  th: ภาษา
+props.version:
+  en: Version %{version}
+  zh-TW: 版本 %{version}
+  zh-CN: 版本 %{version}
+  de: Version %{version}
+  es: Versión %{version}
+  pt-BR: Versão %{version}
+  ja: バージョン %{version}
+  ru: Версия %{version}
+  fr: Version %{version}
+  ko: 버전 %{version}
+  th: เวอร์ชัน %{version}
 props.general:
   en: General
   zh-TW: 一般

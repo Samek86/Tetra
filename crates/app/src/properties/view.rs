@@ -100,7 +100,7 @@ impl Properties {
                 .into_any_element(),
             (Some(image), _) => img(image)
                 .debug_selector(|| "props-icon".to_owned())
-                .size(px(56.))
+                .size(px(72.))
                 .into_any_element(),
             (None, Some(_)) if drive => svg()
                 .path(Icon::Drive.path())
@@ -420,6 +420,7 @@ impl Render for Properties {
             estimate += hero_h + EST_GAP;
             let general = self.general_card(cx);
             let time = self.time_card();
+            let details = self.details_card();
             // A drive has no attributes to set here, nor has anything in an archive.
             let settable = !self.is_drive() && !self.is_archived();
             let security = settable.then(|| self.security_card(cx));
@@ -439,6 +440,7 @@ impl Render for Properties {
             let mut left: Vec<(AnyElement, f32)> = vec![general];
             let mut right: Vec<(AnyElement, f32)> = Vec::new();
             right.extend(time);
+            right.extend(details);
             for (card, to_left) in [(space, space_left), (security, security_left)] {
                 if to_left {
                     left.extend(card);

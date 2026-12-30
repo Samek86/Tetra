@@ -1074,6 +1074,21 @@ impl PreviewPane {
         if let Some(size) = self.size_row(preview) {
             rows.push((t!("col.size").to_string(), size));
         }
+        // A program file: what it says about itself, as in Quick Look's info card.
+        if let Some(version) = &preview.version {
+            if let Some(title) = version.title() {
+                rows.push((t!("props.file_description").to_string(), title.to_owned()));
+            }
+            if let Some(number) = version.version() {
+                rows.push((t!("props.product_version").to_string(), number));
+            }
+            if let Some(company) = &version.company {
+                rows.push((t!("props.company").to_string(), company.clone()));
+            }
+            if let Some(arch) = version.architecture {
+                rows.push((t!("props.architecture").to_string(), arch.to_owned()));
+            }
+        }
         if let PreviewBody::Image {
             width,
             height,
@@ -1240,27 +1255,7 @@ impl PreviewPane {
     /// pane handed it over ([`PreviewProps::icon`]): a program's own icon, Windows' icon for its
     /// type, or Arke's with the default app's in its corner. `None` to draw the plain body.
     fn own_icon(&self, preview: &Preview) -> Option<AnyElement> {
-        let icon = &self.props.icon;
-        if !matches!(preview.body, PreviewBody::Nothing)
-            || icon.path.as_deref() != Some(preview.path.as_path())
-        {
-            return None;
-        }
-        let visual = match (&icon.image, &icon.badge) {
-            (Some(image), _) => img(Arc::clone(image))
-                .size(preview_icon_size())
-                .max_w_full()
-                .max_h_full()
-                .flex_none()
-                .object_fit(ObjectFit::Contain)
-                .into_any_element(),
-            (None, Some(badge)) => super::super::view::cells::with_app_badge(
-                preview_icon(preview, nothing_icon_size()),
-                Some(Arc::clone(badge)),
-                nothing_icon_size(),
-            ),
-            (None, None) => return None,
-        };
+        let visual = self.own_icon_visual(preview, preview_icon_size())?;
         Some(
             div()
                 .debug_selector(|| "preview-own-icon".to_owned())
@@ -1271,6 +1266,33 @@ impl PreviewPane {
                 .child(visual)
                 .into_any_element(),
         )
+    }
+
+    /// The item's own icon alone, at `size` (Quick Look's info card draws it larger).
+    pub(super) fn own_icon_visual(&self, preview: &Preview, size: Pixels) -> Option<AnyElement> {
+        let icon = &self.props.icon;
+        if !matches!(preview.body, PreviewBody::Nothing)
+            || icon.path.as_deref() != Some(preview.path.as_path())
+        {
+            return None;
+        }
+        match (&icon.image, &icon.badge) {
+            (Some(image), _) => Some(
+                img(Arc::clone(image))
+                    .size(size)
+                    .max_w_full()
+                    .max_h_full()
+                    .flex_none()
+                    .object_fit(ObjectFit::Contain)
+                    .into_any_element(),
+            ),
+            (None, Some(badge)) => Some(super::super::view::cells::with_app_badge(
+                preview_icon(preview, nothing_icon_size()),
+                Some(Arc::clone(badge)),
+                nothing_icon_size(),
+            )),
+            (None, None) => None,
+        }
     }
 
     /// `frame`: the size of the frame the body is drawn in, and the window's scale factor. Text is

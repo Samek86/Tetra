@@ -276,6 +276,9 @@ pub(crate) struct Preview {
     pub(crate) path: PathBuf,
     pub(crate) entry: Entry,
     pub(crate) body: PreviewBody,
+    /// What a program file with nothing to preview says about itself (its version
+    /// resource), for the info card; read in the background with the preview.
+    pub(crate) version: Option<crate::platform::types::VersionInfo>,
 }
 
 /// Content loaded in the background.
@@ -324,7 +327,8 @@ pub(crate) enum PreviewData {
     },
     Unreadable(String),
     Locked,
-    Nothing,
+    /// Nothing to preview; a program file's version information for its info card.
+    Nothing(Option<crate::platform::types::VersionInfo>),
 }
 
 /// A rendered PDF page, ready to draw.
@@ -567,7 +571,9 @@ impl Explorer {
     /// shared media cache after the list's own pictures (read on the icon thread, kept by size),
     /// only while such an item is shown.
     fn preview_icon(&mut self, cx: &mut Context<Self>) -> PreviewIcon {
-        if self.quick_look.open || !(self.preview_shown() || self.hosts_shared_preview()) {
+        // Quick Look's info card draws the same icon, larger, so it is asked for while
+        // Quick Look is open too, even when the side preview itself is folded away.
+        if !self.quick_look.open && !(self.preview_shown() || self.hosts_shared_preview()) {
             return PreviewIcon::default();
         }
         let Some((path, entry)) = self

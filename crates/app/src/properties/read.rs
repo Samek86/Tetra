@@ -92,6 +92,16 @@ pub(super) fn read_items(
     let blocked = single
         .filter(|r| !r.entry.is_dir_like() && !r.entry.is_cloud_placeholder())
         .is_some_and(|r| shell.is_blocked(&r.path));
+    // A program file's version information, for the Details card. Local files only, so
+    // nothing is fetched to read it (a cloud placeholder is left alone above all).
+    let version = single
+        .filter(|r| {
+            crate::platform::types::VersionInfo::wanted_for(&r.entry.name)
+                && !r.entry.is_cloud_placeholder()
+                && !arke_core::site::off_disk(&r.path)
+                && !arke_core::fs::is_network_path(&r.path)
+        })
+        .and_then(|r| crate::platform::sys::version_info(&r.path));
     let places = if single.is_some_and(|r| r.entry.is_dir_like()) {
         shell.load_places()
     } else {
@@ -110,6 +120,7 @@ pub(super) fn read_items(
         picture,
         photo,
         blocked,
+        version,
         places,
         archived: None,
     }

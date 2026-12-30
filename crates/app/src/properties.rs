@@ -130,6 +130,8 @@ struct Loaded {
     photo: Option<PhotoMeta>,
     /// The file came from the internet (`Zone.Identifier`).
     blocked: bool,
+    /// What a program file says about itself (its version resource), for the Details card.
+    version: Option<crate::platform::types::VersionInfo>,
     places: Vec<Place>,
     /// They are in an archive, which says this of them.
     archived: Option<archived::Archived>,

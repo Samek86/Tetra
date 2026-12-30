@@ -99,6 +99,9 @@ impl Properties {
         if let Some(row) = self.single() {
             let mut parts = vec![type_label(&row.entry)];
             parts.extend(size.map(|s| format!("{s}{more}")));
+            if let Some(number) = loaded.version.as_ref().and_then(|v| v.version()) {
+                parts.push(t!("props.version", version = number).into_owned());
+            }
             if let Some(photo) = loaded.photo.as_ref() {
                 parts.push(format!("{} × {}", photo.width, photo.height));
                 if let Some(camera) = photo.info.as_ref().and_then(|i| i.camera.clone()) {

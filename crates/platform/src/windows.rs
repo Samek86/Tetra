@@ -70,6 +70,7 @@ pub mod taskbar_progress;
 pub mod text;
 pub mod to_explorer;
 pub mod tray;
+pub mod version_info;
 pub mod video;
 pub mod viewsite;
 pub mod virtual_desktop;

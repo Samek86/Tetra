@@ -339,6 +339,13 @@ pub(crate) use super::unported::sys::{report_display, report_edition, report_mod
 pub(crate) use arke_platform::windows::system_report::{
     display as report_display, edition as report_edition, foreign_modules as report_modules,
 };
+// What a program file says about itself (version resource and PE architecture), for the
+// preview's info card and the Properties "Details" card; read in the background, never of
+// a cloud placeholder or a network path (the callers keep those away)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::version_info;
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::version_info::version_info;
 // What a drive letter is (`GetDriveTypeW`'s number), for the log's account of a failed operation
 #[cfg(not(windows))]
 pub(crate) use super::unported::sys::drive_type;

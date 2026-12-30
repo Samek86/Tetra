@@ -438,6 +438,11 @@ pub(crate) fn report_display(
     crate::platform::types::DisplayReport::default()
 }
 
+/// What a program file says about itself: no version resource here.
+pub(crate) fn version_info(_path: &std::path::Path) -> Option<crate::platform::types::VersionInfo> {
+    None
+}
+
 /// What a drive letter is: there are no drive letters here.
 pub(crate) fn drive_type(_letter: char) -> u32 {
     0

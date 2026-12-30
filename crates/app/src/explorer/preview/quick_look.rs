@@ -921,6 +921,106 @@ impl PreviewPane {
         .into_any_element()
     }
 
+    /// Quick Look for an item with nothing to preview: not an empty stage but an info
+    /// card -- its own icon large, what a program file says about itself (product,
+    /// version, company, architecture), and the facts every file has (kind, size,
+    /// dates), with the Open button under them.
+    fn look_info_card(&self, preview: &Preview, open: AnyElement) -> AnyElement {
+        let version = preview.version.as_ref();
+        let icon = self
+            .own_icon_visual(preview, crate::theme::scaled_px(144.))
+            .unwrap_or_else(|| preview_icon(preview, theme::icon_hero()));
+        let title = version
+            .and_then(|v| v.title())
+            .map_or_else(|| t!("preview.no_preview").into_owned(), str::to_owned);
+        let mut rows: Vec<(String, String)> = Vec::new();
+        if let Some(number) = version.and_then(|v| v.version()) {
+            rows.push((
+                t!("props.product_version").to_string(),
+                t!("props.version", version = number).into_owned(),
+            ));
+        }
+        if let Some(company) = version.and_then(|v| v.company.as_ref()) {
+            rows.push((t!("props.company").to_string(), company.clone()));
+        }
+        if let Some(arch) = version.and_then(|v| v.architecture) {
+            rows.push((t!("props.architecture").to_string(), arch.to_owned()));
+        }
+        rows.push((t!("col.type").to_string(), type_label(&preview.entry)));
+        if !preview.entry.is_dir_like() {
+            rows.push((t!("col.size").to_string(), format_size(preview.entry.size)));
+        }
+        if preview.entry.modified.is_some() {
+            rows.push((
+                t!("col.modified").to_string(),
+                self.date_text(preview.entry.modified, true).to_string(),
+            ));
+        }
+        if preview.entry.created.is_some() {
+            rows.push((
+                t!("col.created").to_string(),
+                self.date_text(preview.entry.created, true).to_string(),
+            ));
+        }
+        div()
+            .id("ql-info-card")
+            .debug_selector(|| "ql-info-card".to_owned())
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(theme::s_8())
+            .px(theme::s_24())
+            .child(div().mb(theme::s_8()).child(icon))
+            .child(
+                div()
+                    .text_size(theme::fs_20())
+                    .font_weight(theme::FW_STRONG)
+                    .text_center()
+                    .child(title),
+            )
+            .child(
+                div()
+                    .mt(theme::s_8())
+                    .w(crate::theme::scaled_px(420.))
+                    .max_w_full()
+                    .flex()
+                    .flex_col()
+                    .rounded(theme::r_12())
+                    .bg(theme::card())
+                    .border_1()
+                    .border_color(theme::line())
+                    .overflow_hidden()
+                    .children(rows.into_iter().enumerate().map(|(ix, (label, value))| {
+                        div()
+                            .when(ix > 0, |d| d.border_t_1().border_color(theme::line()))
+                            .px(theme::s_16())
+                            .py(theme::s_8())
+                            .flex()
+                            .items_center()
+                            .gap(theme::s_16())
+                            .child(
+                                div()
+                                    .w(crate::theme::scaled_px(120.))
+                                    .flex_none()
+                                    .text_size(theme::fs_13())
+                                    .text_color(theme::text_muted())
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(theme::fs_13())
+                                    .child(value),
+                            )
+                    })),
+            )
+            .child(div().mt(theme::s_12()).child(open))
+            .into_any_element()
+    }
+
     /// Quick Look body: images fill the stage and zoom with the wheel, toggle actual size on click
     /// and pan by drag; PDF pages sit on the stage with a page control; text reads like an editor;
     /// items without a preview get a large icon and an Open button.
@@ -1026,15 +1126,7 @@ impl PreviewPane {
                 );
             }
             PreviewBody::Nothing => {
-                let mut detail = type_label(&preview.entry);
-                if !preview.entry.is_dir_like() {
-                    detail = format!("{detail} · {}", format_size(preview.entry.size));
-                }
-                return look_empty(
-                    preview_icon(preview, theme::icon_hero()),
-                    Some(detail.into()),
-                    open(),
-                );
+                return self.look_info_card(preview, open());
             }
             PreviewBody::Cloud => {
                 return look_empty(

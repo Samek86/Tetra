@@ -1263,6 +1263,76 @@ pub struct WindowsEdition {
     pub revision: Option<u32>,
 }
 
+/// What a program file (exe, dll, ...) says about itself in its version resource, as
+/// Windows' Properties "Details" tab shows it, plus the architecture from its PE header.
+/// Every field is optional: plenty of programs carry only some of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VersionInfo {
+    /// `FileDescription`: the human-readable name ("Tetra").
+    pub description: Option<String>,
+    /// `ProductName`, when it differs from the description it is still kept here.
+    pub product: Option<String>,
+    /// `FileVersion` as written, or from the fixed version when no string is given.
+    pub file_version: Option<String>,
+    /// `ProductVersion` as written, or from the fixed version when no string is given.
+    pub product_version: Option<String>,
+    /// `CompanyName`.
+    pub company: Option<String>,
+    /// `OriginalFilename`.
+    pub original_name: Option<String>,
+    /// `LegalCopyright`.
+    pub copyright: Option<String>,
+    /// `Comments`.
+    pub comments: Option<String>,
+    /// The language of the strings above, named ("English (United States)"), when known.
+    pub language: Option<String>,
+    /// The PE machine: "x64", "x86", "ARM64", ...
+    pub architecture: Option<&'static str>,
+}
+
+impl VersionInfo {
+    /// Whether nothing at all was found (no card is shown then).
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether a file of this name is a program file that may carry version information
+    /// (a PE image), so reading it is worth a background read.
+    pub fn wanted_for(name: &str) -> bool {
+        name.rsplit_once('.').is_some_and(|(_, ext)| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "exe" | "dll" | "sys" | "ocx" | "cpl" | "scr" | "drv" | "mui"
+            )
+        })
+    }
+
+    /// The name to head an info card with: the description, else the product.
+    pub fn title(&self) -> Option<&str> {
+        self.description.as_deref().or(self.product.as_deref())
+    }
+
+    /// One version to show where there is room for one: the product version, else the file
+    /// version, with a trailing ".0" dropped when the other says the same without it
+    /// (product "0.4.10" and file "0.4.10.0" show as "0.4.10").
+    pub fn version(&self) -> Option<String> {
+        let (shown, other) = match (&self.product_version, &self.file_version) {
+            (Some(product), other) => (product, other.as_deref()),
+            (None, Some(file)) => (file, None),
+            (None, None) => return None,
+        };
+        if other.is_some() {
+            return Some(shown.clone());
+        }
+        // A lone four-part file version ("0.4.10.0") reads as the three parts people quote.
+        let parts: Vec<&str> = shown.split('.').collect();
+        if parts.len() == 4 && parts[3] == "0" {
+            return Some(parts[..3].join("."));
+        }
+        Some(shown.clone())
+    }
+}
+
 /// A library loaded in Arke's process that Microsoft didn't publish.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadedModule {
@@ -1425,6 +1495,28 @@ pub struct PickRequest {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_program_file_says_its_version_once() {
+        let info = VersionInfo {
+            description: Some("Tetra".into()),
+            product_version: Some("0.4.10".into()),
+            file_version: Some("0.4.10.0".into()),
+            ..VersionInfo::default()
+        };
+        assert_eq!(info.title(), Some("Tetra"));
+        assert_eq!(info.version().as_deref(), Some("0.4.10"));
+        let file_only = VersionInfo {
+            file_version: Some("1.2.3.0".into()),
+            ..VersionInfo::default()
+        };
+        assert_eq!(file_only.version().as_deref(), Some("1.2.3"));
+        assert!(VersionInfo::default().is_empty());
+        assert!(VersionInfo::wanted_for("tetra.EXE"));
+        assert!(VersionInfo::wanted_for("a.dll"));
+        assert!(!VersionInfo::wanted_for("a.txt"));
+        assert!(!VersionInfo::wanted_for("noext"));
+    }
 
     /// A paused operation's thread sleeps where it looks at the pause until it is resumed, and a
     /// cancel wakes it too; not paused, it goes straight on.

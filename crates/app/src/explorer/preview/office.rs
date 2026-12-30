@@ -200,7 +200,7 @@ pub(super) fn load_office(
         return PreviewData::Unreadable(t!("preview.office_too_large").into_owned());
     }
     let Ok(reader) = fs.open(path) else {
-        return PreviewData::Nothing;
+        return PreviewData::Nothing(None);
     };
     let read = match kind {
         OfficeKind::Document => office::read_document(reader).map(PreviewData::Document),
