@@ -233,13 +233,39 @@ fn place_row(cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
                 ButtonVariant::Subtle
             })
             .on_click(cx.listener(move |this, _, _, cx| {
-                if place == crate::settings::BasketPlace::Window {
+                // Already remembered as the window and open in it: nothing to move
+                // (and re-opening this window from its own click would stack a
+                // second one).
+                let remembered = crate::settings::SettingsStore::try_global(cx)
+                    .map(|store| store.read(cx).settings.basket_place);
+                if place == crate::settings::BasketPlace::Window
+                    && remembered == Some(crate::settings::BasketPlace::Window)
+                {
                     return;
                 }
-                if let Some(host) = &this.host {
-                    let _ = host.update(cx, |workspace, cx| {
+                // The workspace that opened this window, or the last Tetra window
+                // when that one has closed since: the buttons must not go dead
+                // just because their host did.
+                let moved = this.host.as_ref().is_some_and(|host| {
+                    host.update(cx, |workspace, cx| {
                         workspace.set_basket_place(place, cx);
+                    })
+                    .is_ok()
+                }) || crate::app_windows::last_window(cx).is_some_and(|host| {
+                    host.update(cx, |workspace, _, cx| {
+                        workspace.set_basket_place(place, cx);
+                    })
+                    .is_ok()
+                });
+                if !moved {
+                    // No Tetra window to move into: still remember the place, so
+                    // the next open goes there, and close this window for a panel.
+                    crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                        store.update(|settings| settings.basket_place = place, cx);
                     });
+                    if place != crate::settings::BasketPlace::Window {
+                        close(cx);
+                    }
                 }
             }))
             .into_any_element()

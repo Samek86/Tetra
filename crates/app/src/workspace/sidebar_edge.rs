@@ -227,6 +227,9 @@ impl Workspace {
             return None;
         }
         let width = theme::bookmarks_bar_width();
+        // On the right, the file basket's right panel is outside this tree, so the
+        // tree's edge is that panel's width in from the window's edge.
+        let basket = self.basket_right_panel_width(cx);
         let hit = if left > px(0.) {
             div()
                 .absolute()
@@ -239,7 +242,7 @@ impl Workspace {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .right(width - theme::s_4())
+                .right(width + basket - theme::s_4())
                 .w(theme::s_8())
         };
         let line = div().h_full().w(px(2.)).mx_auto();
@@ -258,7 +261,7 @@ impl Workspace {
                     let base = if left > px(0.) {
                         x * 100. / theme::scale_pct() as f32
                     } else {
-                        (f32::from(window.viewport_size().width) - x) * 100.
+                        (f32::from(window.viewport_size().width) - x - f32::from(basket)) * 100.
                             / theme::scale_pct() as f32
                     };
                     if theme::set_bookmarks_bar_base(base) {
