@@ -156,15 +156,15 @@ impl Render for Workspace {
                 // A press on a narrow title-row spacer leaves it with the first move;
                 // the window still hears the move here and starts the drag.
                 if let Some(start) = this.title_drag_press {
-                    if e.pressed_button != Some(gpui::MouseButton::Left) {
-                        this.title_drag_press = None;
-                    } else {
+                    if e.pressed_button == Some(gpui::MouseButton::Left) {
                         let delta = e.position - start;
                         let threshold = cx.drag_threshold();
                         if delta.x.abs() > threshold.width || delta.y.abs() > threshold.height {
                             this.title_drag_press = None;
                             window.start_window_move();
                         }
+                    } else {
+                        this.title_drag_press = None;
                     }
                 }
             }))

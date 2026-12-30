@@ -1461,10 +1461,10 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
 
     // Opening again closes the panel; opening once more reopens it at the bottom,
     // because that place is remembered.
-    ws.update(cx, |ws, cx| ws.open_file_basket(cx));
+    ws.update(cx, Workspace::open_file_basket);
     cx.run_until_parked();
     assert!(cx.debug_bounds("file-basket-bottom").is_none());
-    ws.update(cx, |ws, cx| ws.open_file_basket(cx));
+    ws.update(cx, Workspace::open_file_basket);
     cx.run_until_parked();
     assert!(cx.debug_bounds("file-basket-bottom").is_some());
 
@@ -1475,7 +1475,7 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("file-basket-bottom").is_none());
     let right = cx.debug_bounds("file-basket-right").expect("right panel");
     assert!(right.size.width > gpui::px(200.), "{right:?}");
-    let place = cx.update(|cx| {
+    let place = cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
             .read(cx)
             .settings
