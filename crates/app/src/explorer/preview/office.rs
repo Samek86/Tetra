@@ -47,6 +47,9 @@ const SET_COL_MAX: f32 = 600.;
 /// Shortest and tallest a row the sheet sets the height of gets.
 const SET_ROW_MIN: f32 = 12.;
 const SET_ROW_MAX: f32 = 200.;
+/// Slack below the last row, so it can scroll clear of the horizontal scrollbar
+/// that sits over the cells' bottom edge.
+const SHEET_BOTTOM_MARGIN: f32 = 50.;
 
 /// A workbook on screen: one sheet's cells, its column widths and row heights, and a sheet being
 /// loaded.
@@ -1113,9 +1116,10 @@ fn sheet_grid_at(
     let area = scroll.bounds().size;
     let held =
         |offset: Pixels, content: Pixels, area: Pixels| (-offset).min(content - area).max(px(0.));
+    let bottom_margin = px(SHEET_BOTTOM_MARGIN * zoom);
     let (off_x, off_y) = (
         held(offset.x, total_w, area.width),
-        held(offset.y, tops[rows], area.height),
+        held(offset.y, tops[rows] + bottom_margin, area.height),
     );
     let viewport = area.height;
     let first = tops
@@ -1255,7 +1259,13 @@ fn sheet_grid_at(
                 .size_full()
                 .overflow_scroll()
                 .track_scroll(scroll)
-                .child(div().w(total_w).h(row_y(rows)).relative().child(cells)),
+                .child(
+                    div()
+                        .w(total_w)
+                        .h(row_y(rows) + bottom_margin)
+                        .relative()
+                        .child(cells),
+                ),
         )
         .child(resized)
         .when_some(bars, |d, (bar, hbar)| {
