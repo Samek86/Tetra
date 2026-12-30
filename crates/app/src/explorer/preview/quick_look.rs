@@ -921,22 +921,10 @@ impl PreviewPane {
         .into_any_element()
     }
 
-    /// Quick Look for an item with nothing to preview: not an empty stage but an info
-    /// card -- its own icon large, what a program file says about itself (product,
-    /// version, company, architecture), and the facts every file has (kind, size,
-    /// dates), with the Open button under them.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the info card top to bottom, in one chain"
-    )]
-    fn look_info_card(&self, preview: &Preview, open: AnyElement) -> AnyElement {
+    /// The info card's fact rows: what a program file says about itself first,
+    /// then the facts every file has.
+    fn look_info_rows(&self, preview: &Preview) -> Vec<(String, String)> {
         let version = preview.version.as_ref();
-        let icon = self
-            .own_icon_visual(preview, crate::theme::scaled_px(144.))
-            .unwrap_or_else(|| preview_icon(preview, theme::icon_hero()));
-        let title = version
-            .and_then(|v| v.title())
-            .map_or_else(|| t!("preview.no_preview").into_owned(), str::to_owned);
         let mut rows: Vec<(String, String)> = Vec::new();
         if let Some(number) = version.and_then(arke_platform::types::VersionInfo::version) {
             let label = if version.is_some_and(|v| v.product_version.is_some()) {
@@ -968,6 +956,22 @@ impl PreviewPane {
                 self.date_text(preview.entry.created, true).to_string(),
             ));
         }
+        rows
+    }
+
+    /// Quick Look for an item with nothing to preview: not an empty stage but an info
+    /// card -- its own icon large, what a program file says about itself (product,
+    /// version, company, architecture), and the facts every file has (kind, size,
+    /// dates), with the Open button under them.
+    fn look_info_card(&self, preview: &Preview, open: AnyElement) -> AnyElement {
+        let version = preview.version.as_ref();
+        let icon = self
+            .own_icon_visual(preview, crate::theme::scaled_px(144.))
+            .unwrap_or_else(|| preview_icon(preview, theme::icon_hero()));
+        let title = version
+            .and_then(|v| v.title())
+            .map_or_else(|| t!("preview.no_preview").into_owned(), str::to_owned);
+        let rows = self.look_info_rows(preview);
         // Scrolls when the card is shorter than the info: centered while it fits,
         // reachable (the Open button included) when it doesn't.
         div()
