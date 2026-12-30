@@ -232,14 +232,21 @@ fn place_row(cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
             } else {
                 ButtonVariant::Subtle
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 if place == crate::settings::BasketPlace::Window {
                     return;
                 }
-                if let Some(host) = &this.host {
-                    let _ = host.update(cx, |workspace, cx| {
-                        workspace.set_basket_place(place, cx);
-                    });
+                if let Some(host) = &this.host
+                    && host
+                        .update(cx, |workspace, cx| {
+                            workspace.set_basket_place(place, cx);
+                        })
+                        .is_ok()
+                {
+                    // The panel is showing now; this window goes away. Removing it
+                    // here, not through `close`: that updates this same window
+                    // while its click is still being handled, which fails.
+                    window.remove_window();
                 }
             }))
             .into_any_element()
