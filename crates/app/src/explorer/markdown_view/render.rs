@@ -190,8 +190,9 @@ const CODE_BLOCK_MARGIN_TOP: f32 = 20.;
 const CODE_BLOCK_MARGIN_BOTTOM: f32 = 16.;
 /// Callout and a rendered Mermaid frame use the same vertical margin.
 const CALLOUT_MARGIN_Y: f32 = 18.;
-/// Thematic break: `margin: 52px 0`.
-const HR_MARGIN_Y: f32 = 52.;
+/// Thematic break: half the old 52px vertical margin, which left a large
+/// blank band above and below the rule in the preview.
+const HR_MARGIN_Y: f32 = 26.;
 /// Table wrapper: `margin: 20px 0` collapsed to the bottom in this layout.
 const TABLE_MARGIN_BOTTOM: f32 = 20.;
 const EMBEDDED_TOC_MARGIN_BOTTOM: f32 = 16.;
