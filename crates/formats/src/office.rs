@@ -3155,6 +3155,20 @@ pub mod fixtures {
         zip.finish().expect("finish zip").into_inner()
     }
 
+    /// `[Content_Types].xml` for a package: the defaults plus an override per
+    /// part (part name, content type). Real Office files always carry it, and
+    /// strict parsers (MiruOffice) refuse a package without it.
+    fn content_types(overrides: &[(&str, &str)]) -> String {
+        let mut out = String::from(
+            r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/>"#,
+        );
+        for (part, kind) in overrides {
+            let _ = write!(out, r#"<Override PartName="{part}" ContentType="{kind}"/>"#);
+        }
+        out.push_str("</Types>");
+        out
+    }
+
     fn rels(items: &[(&str, &str, &str)]) -> String {
         let mut out = format!(r#"<?xml version="1.0"?><Relationships xmlns="{PKG_REL}">"#);
         for (id, kind, target) in items {
@@ -3184,7 +3198,18 @@ pub mod fixtures {
         styles.push_str(
             r#"<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr></w:style><w:style w:type="character" w:styleId="h9"><w:name w:val="heading 9 Char"/></w:style></w:styles>"#,
         );
+        let types = content_types(&[
+            (
+                "/word/document.xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+            ),
+            (
+                "/word/styles.xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
+            ),
+        ]);
         package(&[
+            ("[Content_Types].xml", types.as_bytes()),
             (
                 "_rels/.rels",
                 rels(&[("rId1", "officeDocument", "word/document.xml")]).as_bytes(),
@@ -3267,7 +3292,33 @@ pub mod fixtures {
             .collect();
         let root = rels(&[("rId1", "officeDocument", "xl/workbook.xml")]);
         let book_rels = rels(&book_rels);
+        let mut overrides: Vec<(String, &str)> = vec![
+            (
+                "/xl/workbook.xml".to_owned(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+            ),
+            (
+                "/xl/sharedStrings.xml".to_owned(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
+            ),
+            (
+                "/xl/styles.xml".to_owned(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml",
+            ),
+        ];
+        for i in 1..=sheets.len() {
+            overrides.push((
+                format!("/xl/worksheets/sheet{i}.xml"),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
+            ));
+        }
+        let overrides: Vec<(&str, &str)> = overrides
+            .iter()
+            .map(|(part, kind)| (part.as_str(), *kind))
+            .collect();
+        let types = content_types(&overrides);
         let mut all: Vec<(&str, &[u8])> = vec![
+            ("[Content_Types].xml", types.as_bytes()),
             ("_rels/.rels", root.as_bytes()),
             ("xl/workbook.xml", book.as_bytes()),
             ("xl/_rels/workbook.xml.rels", book_rels.as_bytes()),
@@ -3320,7 +3371,23 @@ pub mod fixtures {
         let root = format!(
             r#"<?xml version="1.0"?><Relationships xmlns="{PKG_REL}"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/></Relationships>"#
         );
+        let mut overrides: Vec<(String, &str)> = vec![(
+            "/ppt/presentation.xml".to_owned(),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
+        )];
+        for i in 1..=count {
+            overrides.push((
+                format!("/ppt/slides/slide{i}.xml"),
+                "application/vnd.openxmlformats-officedocument.presentationml.slide+xml",
+            ));
+        }
+        let overrides: Vec<(&str, &str)> = overrides
+            .iter()
+            .map(|(part, kind)| (part.as_str(), *kind))
+            .collect();
+        let types = content_types(&overrides);
         let mut all: Vec<(&str, &[u8])> = vec![
+            ("[Content_Types].xml", types.as_bytes()),
             ("_rels/.rels", root.as_bytes()),
             ("ppt/presentation.xml", pres.as_bytes()),
             ("ppt/_rels/presentation.xml.rels", pres_rels.as_bytes()),
