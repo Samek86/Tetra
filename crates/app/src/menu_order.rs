@@ -15,7 +15,8 @@ use std::cell::RefCell;
 
 /// The entries in their built-in order: a folder's menu, top to bottom (the folder
 /// background's "View" with the "New" it comes after there).
-pub(crate) const DEFAULT: [&str; 25] = [
+pub(crate) const DEFAULT: [&str; 26] = [
+    "mount",
     "open",
     "new_tab",
     "new",
@@ -237,10 +238,7 @@ mod tests {
         assert_eq!(resolve(&[]), DEFAULT);
         // Unknown and repeated keys are dropped; missing ones go after their built-in neighbor.
         let order = resolve(&keys(&["properties", "bogus", "open", "properties"]));
-        assert_eq!(
-            &order[..4],
-            ["properties", "more_options", "open", "new_tab"]
-        );
+        assert_eq!(&order[..4], ["mount", "properties", "more_options", "open"]);
         assert_eq!(order.len(), DEFAULT.len());
         assert_eq!(order.last(), Some(&"lock_check"));
         // An entry added in a later version: right after the one before it, wherever that went.

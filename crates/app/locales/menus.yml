@@ -3693,3 +3693,27 @@ access.empty_bin:
   fr: V
   ko: E
   th: E
+menu.mount:
+  en: Mount
+  zh-TW: 掛載
+  zh-CN: 装载
+  de: Bereitstellen
+  es: Montar
+  pt-BR: Montar
+  ja: マウント
+  ru: Подключить
+  fr: Monter
+  ko: 마운트
+  th: เมานต์
+error.mount_failed:
+  en: "Couldn't mount %{name}: %{error}"
+  zh-TW: "無法掛載 %{name}：%{error}"
+  zh-CN: "无法装载 %{name}：%{error}"
+  de: "%{name} konnte nicht bereitgestellt werden: %{error}"
+  es: "No se pudo montar %{name}: %{error}"
+  pt-BR: "Não foi possível montar %{name}: %{error}"
+  ja: "%{name} をマウントできませんでした: %{error}"
+  ru: "Не удалось подключить %{name}: %{error}"
+  fr: "Impossible de monter %{name} : %{error}"
+  ko: "%{name} 마운트 실패: %{error}"
+  th: "เมานต์ %{name} ไม่ได้: %{error}"

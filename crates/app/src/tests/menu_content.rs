@@ -548,3 +548,35 @@ fn a_packaged_submenu_that_only_repeats_rows_stays_out(cx: &mut TestAppContext) 
     assert_eq!(count(&rows, "Extract here"), 1, "{rows:?}");
     assert_eq!(count(&rows, "Other tool ›"), 1, "{rows:?}");
 }
+
+/// ISO/VHD/VHDX/IMG: Mount is the very first row of Tetra's own menu; other files have none.
+#[gpui::test]
+fn mount_is_first_for_disk_images(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\img",
+        vec![file("a.iso", 1), file("b.txt", 1), file("c.VHDX", 1)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, shell, r"C:\img");
+    wait_until(cx, &view, "load", loaded(r"C:\img"));
+    let first_label = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        view.update(cx, |v, _| {
+            v.context_menu.open.as_ref().and_then(|m| {
+                m.entries.iter().find_map(|e| match e {
+                    E::Item(i) => Some(i.label.to_string()),
+                    _ => None,
+                })
+            })
+        })
+    };
+    // Sorted by name: a.iso, b.txt, c.VHDX.
+    right_click(&view, cx, Some(0));
+    assert_eq!(first_label(&view, cx).as_deref(), Some("Mount"));
+    cx.simulate_keystrokes("escape");
+    right_click(&view, cx, Some(1));
+    assert_eq!(first_label(&view, cx).as_deref(), Some("Open"));
+    cx.simulate_keystrokes("escape");
+    right_click(&view, cx, Some(2));
+    assert_eq!(first_label(&view, cx).as_deref(), Some("Mount"));
+}

@@ -153,6 +153,8 @@ pub(crate) enum MenuCommand {
     DropDelete,
     DropCancel,
     Open,
+    /// ISO/VHD/VHDX/IMG: mount as a drive (Windows' `mount` verb).
+    MountImage,
     /// `.xls`, `.xlsx`, `.xlsm`, or `.csv`: open in Excel without locking the file (`excel.exe /r`).
     ExcelReadOnly,
     /// `.xlsx` or `.xlsm`: move the selection to A1, set zoom to 100%, and select the first sheet.
@@ -393,7 +395,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Icon::OpenWith,
         C::ImportSettings => Icon::Settings,
         C::SetBackground | C::Convert(_) | C::ConvertOptions(_) => Icon::Image,
-        C::KeepOnDevice => Icon::Drive,
+        C::KeepOnDevice | C::MountImage => Icon::Drive,
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,

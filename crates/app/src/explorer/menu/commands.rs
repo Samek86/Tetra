@@ -121,6 +121,30 @@ impl Explorer {
                 }
             }
             C::Open => self.open_targets(&targets, cx),
+            C::MountImage => {
+                let paths: Vec<PathBuf> = targets
+                    .iter()
+                    .filter(|(_, dir)| !dir)
+                    .map(|(path, _)| path.clone())
+                    .collect();
+                let shell = Arc::clone(&self.services.shell);
+                let tx = self.events_tx.clone();
+                spawn_thread("mount-image", move || {
+                    for path in &paths {
+                        if let Err(e) = shell.run_path_verb(path, "mount") {
+                            let name = path
+                                .file_name()
+                                .map_or_default(|n| n.to_string_lossy().into_owned());
+                            let _ = tx.send(AppEvent::Notice(Err(t!(
+                                "error.mount_failed",
+                                name = name,
+                                error = e
+                            )
+                            .into_owned())));
+                        }
+                    }
+                });
+            }
             C::OpenAsFolder => {
                 let archives: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
                 self.open_as_folder(&archives, cx);

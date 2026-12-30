@@ -6648,3 +6648,15 @@ settings.words_external_preview:
   fr: espace, aperçu rapide, aperçu
   ko: 스페이스, 퀵룩, 미리 보기
   th: สเปซ, ดูด่วน, ตัวอย่าง
+menupref.mount_note:
+  en: On ISO/VHD/VHDX/IMG files
+  zh-TW: 在 ISO/VHD/VHDX/IMG 檔上
+  zh-CN: 在 ISO/VHD/VHDX/IMG 文件上
+  de: Bei ISO-/VHD-/VHDX-/IMG-Dateien
+  es: En archivos ISO/VHD/VHDX/IMG
+  pt-BR: Em arquivos ISO/VHD/VHDX/IMG
+  ja: ISO/VHD/VHDX/IMG ファイル上
+  ru: На файлах ISO/VHD/VHDX/IMG
+  fr: Sur les fichiers ISO/VHD/VHDX/IMG
+  ko: ISO/VHD/VHDX/IMG 파일에서
+  th: บนไฟล์ ISO/VHD/VHDX/IMG

@@ -900,7 +900,15 @@ impl Explorer {
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
-        let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        let mut entries = Vec::new();
+        // Disk images Windows can mount as a drive: at the very top, as asked.
+        if targets
+            .iter()
+            .all(|(path, dir)| !dir && is_mountable_image(path))
+        {
+            entries.push(item(lab("mount", t!("menu.mount")), None, C::MountImage));
+        }
+        entries.push(item(lab("open", t!("menu.open")), Some("Enter"), C::Open));
         // Open may hand them to a program; this always goes in.
         if targets
             .iter()
@@ -1542,6 +1550,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::SearchInFolder => Some("search_folder"),
             C::RevealInExplorer => Some("reveal"),
             C::LockCheck => Some("lock_check"),
+            C::MountImage => Some("mount"),
             C::Properties => Some("properties"),
             C::SetBackground => Some("set_background"),
             C::ImportSettings => Some("import_settings"),
@@ -1605,6 +1614,7 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::OpenInNewWindow
             | C::Properties
             | C::LockCheck
+            | C::MountImage
             | C::OpenWith(_)
             | C::OpenWithType(_)
             | C::Shell(_)
@@ -1836,6 +1846,16 @@ fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
         row.glyph = glyph_for(MenuCommand::FreeUpSpace);
     }
     entries.splice(at..at, [keep, free, MenuEntry::Separator]);
+}
+
+/// Whether Windows can mount this file as a drive: ISO, VHD, VHDX, or IMG.
+pub(super) fn is_mountable_image(path: &std::path::Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        matches!(
+            e.to_ascii_lowercase().as_str(),
+            "iso" | "vhd" | "vhdx" | "img"
+        )
+    })
 }
 
 pub(super) fn more_options() -> MenuEntry {

@@ -254,6 +254,13 @@ const REVEAL: &str = if cfg!(target_os = "linux") {
 /// The entries, in the built-in order (`menu_order::DEFAULT`).
 pub(crate) const MENU_PREFS: &[MenuPref] = &[
     MenuPref {
+        key: "mount",
+        switch_id: Some("menu-pref-mount"),
+        icon: Icon::Drive,
+        label: &["menu.mount"],
+        note: Some("menupref.mount_note"),
+    },
+    MenuPref {
         key: "open",
         switch_id: None,
         icon: Icon::Open,
@@ -1045,6 +1052,7 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
         Some(preview_row(Some(key), icon, t!(label).into_owned()))
     };
     vec![
+        row("mount", Icon::Drive, "menu.mount"),
         row("open", Icon::Open, "menu.open"),
         row("new_tab", Icon::TabOpen, "menu.open_in_new_tab"),
         None,
