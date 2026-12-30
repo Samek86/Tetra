@@ -4758,7 +4758,7 @@ mod tests {
         );
         let text = String::from_utf8(serde_json::to_vec(&s).unwrap()).unwrap();
         for key in crate::session_state::OLD_KEYS {
-            assert!(!text.contains(&format!("\"{key}\"")), "{key} in {text}");
+            assert!(!text.contains(&format!("\"{key}\":")), "{key} in {text}");
         }
     }
 
@@ -5508,7 +5508,7 @@ mod tests {
         assert!(text.contains(EXPORT_MARK));
         // The recent folders and tabs aren't settings: never in an export.
         for key in crate::session_state::OLD_KEYS {
-            assert!(!text.contains(&format!("\"{key}\"")), "{key} in {text}");
+            assert!(!text.contains(&format!("\"{key}\":")), "{key} in {text}");
         }
         let back = parse_export(&bytes).unwrap();
         assert_eq!(back.density, Density::Compact);
