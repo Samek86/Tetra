@@ -319,6 +319,24 @@ impl PreviewPane {
 
     /// Page keys on a presentation in Quick Look: `None` when it isn't one.
     pub(super) fn turn_slide(&mut self, turn: PageTurn, cx: &mut Context<Self>) -> Option<bool> {
+        // A presentation MiruOffice renders: its embedded view does not take
+        // the keyboard until clicked, so Quick Look's page keys turn it here.
+        if let Some(PreviewBody::Office(view)) = self.preview.as_ref().map(|p| &p.body) {
+            let view = view.clone();
+            let (page, pages) = view.read(cx).slide_position(cx)?;
+            let pages = u32::try_from(pages).unwrap_or(u32::MAX);
+            if pages < 2 {
+                return Some(false);
+            }
+            if let Some(next) = super::turned(u32::try_from(page).unwrap_or(0), pages, turn) {
+                view.update(cx, |view, cx| {
+                    view.go_to_slide(next as usize, cx);
+                });
+                self.previewer.look_scroll.set_offset(point(px(0.), px(0.)));
+                cx.notify();
+            }
+            return Some(true);
+        }
         let Some(PreviewBody::Slides(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return None;
         };

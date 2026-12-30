@@ -2156,7 +2156,7 @@ dependencies = [
 [[package]]
 name = "docx-model"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "ooxml-common",
  "serde",
@@ -2165,7 +2165,7 @@ dependencies = [
 [[package]]
 name = "docx-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "docx-model",
  "ooxml-common",
@@ -2427,7 +2427,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2965,7 +2965,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4721,7 +4721,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 [[package]]
 name = "legacy-office-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "docx-model",
  "flate2",
@@ -5054,12 +5054,12 @@ dependencies = [
 [[package]]
 name = "miruoffice-core"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 
 [[package]]
 name = "miruoffice-gpui"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "docx-model",
  "docx-parser",
@@ -5078,7 +5078,7 @@ dependencies = [
 [[package]]
 name = "miruoffice-layout"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "docx-model",
  "miruoffice-core",
@@ -5889,7 +5889,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 [[package]]
 name = "ooxml-common"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -6502,7 +6502,7 @@ checksum = "cd4acc8d264ea385db64ccfdcdfd5909ee9eda0975666723d59f3bfec80b3611"
 [[package]]
 name = "pptx-model"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "ooxml-common",
  "serde",
@@ -6511,7 +6511,7 @@ dependencies = [
 [[package]]
 name = "pptx-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "ooxml-common",
  "pptx-model",
@@ -7363,7 +7363,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7420,7 +7420,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8384,10 +8384,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9542,7 +9542,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10140,7 +10140,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 [[package]]
 name = "xlsx-model"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "ooxml-common",
  "serde",
@@ -10149,7 +10149,7 @@ dependencies = [
 [[package]]
 name = "xlsx-parser"
 version = "0.1.0"
-source = "git+https://github.com/Samek86/MiruOffice?rev=db3f05c614b385310a0ef899aece4c371ecc4bc8#db3f05c614b385310a0ef899aece4c371ecc4bc8"
+source = "git+https://github.com/Samek86/MiruOffice?rev=cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0#cb36b88c696bab6c5a71ffe00b8ce9046e1e1ec0"
 dependencies = [
  "ooxml-common",
  "quick-xml 0.41.0",

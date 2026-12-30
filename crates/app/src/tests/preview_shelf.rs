@@ -880,6 +880,8 @@ fn dragging_the_preview_edge_resizes_and_saves_it(cx: &mut TestAppContext) {
 fn slide(v: &Explorer, cx: &App) -> Option<(usize, usize)> {
     match v.preview.read(cx).shown().map(|p| &p.body) {
         Some(PreviewBody::Slides(view)) => Some((view.page, view.deck.slides.len())),
+        // A presentation MiruOffice renders: its entity knows the slide.
+        Some(PreviewBody::Office(view)) => view.read(cx).slide_position(cx),
         _ => None,
     }
 }
@@ -1157,19 +1159,15 @@ fn the_pane_scrolls_through_every_pdf_page(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("pane-pdf-page-1").is_some());
 }
 
-/// A presentation in the preview pane lists every slide: the embedded thumbnail as the first, the
-/// others as their text.
+/// A presentation in the preview pane renders in MiruOffice: the first slide
+/// shows, and stepping to another deck shows that deck's first slide.
 #[gpui::test]
-fn the_pane_lists_every_slide(cx: &mut TestAppContext) {
+fn the_pane_renders_a_presentation(cx: &mut TestAppContext) {
     use arke_core::office::fixtures;
-    let thumb = png_bytes(32, 18);
     let decks = [
         (
             "a.pptx",
-            fixtures::pptx(
-                &[("One", &["a"]), ("Two", &["b"]), ("Three", &["c"])],
-                Some(&thumb),
-            ),
+            fixtures::pptx(&[("One", &["a"]), ("Two", &["b"]), ("Three", &["c"])], None),
         ),
         (
             "b.pptx",
@@ -1192,27 +1190,10 @@ fn the_pane_lists_every_slide(cx: &mut TestAppContext) {
     show_preview_pane(cx);
     cx.simulate_keystrokes("down");
     wait_until_app(cx, &view, "slides", |v, cx| slide(v, cx) == Some((0, 3)));
-    cx.run_until_parked();
-    for selector in ["pane-slide-1", "pane-slide-2", "pane-slide-3"] {
-        assert!(cx.debug_bounds(selector).is_some(), "{selector} is drawn");
-    }
-    // The thumbnail stands for the first slide; the second is a card under it.
-    let first = cx.debug_bounds("pane-slide-1").expect("drawn");
-    let second = cx.debug_bounds("pane-slide-2").expect("drawn");
-    assert!(second.top() >= first.bottom());
-    assert!(view.update(cx, |v, cx| matches!(
-        v.preview.read(cx).shown().map(|p| &p.body),
-        Some(PreviewBody::Slides(s)) if s.has_thumb()
-    )));
-
-    // Without a thumbnail every slide is a card.
     cx.simulate_keystrokes("down");
     wait_until_app(cx, &view, "second deck", |v, cx| {
         slide(v, cx) == Some((0, 2))
     });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("pane-slide-2").is_some());
-    assert!(cx.debug_bounds("pane-slide-3").is_none());
 }
 
 /// The pane's scroll position (x, y) and how far it can scroll (x, y).
