@@ -1829,7 +1829,9 @@ impl ImageViewerWindow {
                     }
                     let notches =
                         crate::explorer::wheel_notches(e.delta, crate::explorer::lines_per_notch());
-                    let zoom = e.modifiers.control && !e.modifiers.alt;
+                    // Ctrl is what zooms, Alt beside it or not: Ctrl+Alt+wheel must
+                    // not fall through to stepping to another picture.
+                    let zoom = e.modifiers.control;
                     wheeled.update(cx, |this, cx| {
                         if zoom {
                             let scale = this.shown_scale() * 1.2f32.powf(notches);

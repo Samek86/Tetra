@@ -1202,7 +1202,11 @@ impl PreviewPane {
             // The same entity the pane shows: MiruOffice scrolls, zooms and turns slides
             // inside it, so Quick Look's own zoom and page keys leave it alone.
             PreviewBody::Office(view) => {
-                return div().size_full().child(view.clone()).into_any_element();
+                return div()
+                    .key_context(super::super::OFFICE_PREVIEW_CONTEXT)
+                    .size_full()
+                    .child(view.clone())
+                    .into_any_element();
             }
             // Pictures, video frames, PDFs and slides wait on the stage with the same pulsing
             // frame as the side pane: bars would flash where the picture lands.

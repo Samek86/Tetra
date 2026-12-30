@@ -2316,11 +2316,14 @@ impl Shell for WinShell {
             !arke_core::fs::is_ui_thread(),
             "run_path_verb must not run on the UI thread"
         );
-        // Run in the menu host, which the item's own shell code is kept in.
-        match crate::shell_host::run_drive_verb(path, verb) {
+        // Run in the menu host, which the item's own shell code is kept in. Mounting a
+        // large image can take well past a menu read's patience, and giving up early
+        // would report a failure for a drive that then appears, so it is waited on
+        // longer; the caller still tells a timeout apart from a failure.
+        let within = std::time::Duration::from_secs(if verb == "mount" { 60 } else { 10 });
+        match crate::shell_host::run_drive_verb(path, verb, within) {
             None => Err(ShellError::HostGone),
-            Some(Err(reason)) => Err(ShellError::Host(reason)),
-            Some(Ok(())) => Ok(()),
+            Some(ran) => ran,
         }
     }
 
@@ -2334,9 +2337,13 @@ impl Shell for WinShell {
             "unlock_drive must not run on the UI thread"
         );
         // The verb is run in the menu host, which the drive's own menu code is kept in.
-        match crate::shell_host::run_drive_verb(root, bitlocker::UNLOCK_VERB) {
+        match crate::shell_host::run_drive_verb(
+            root,
+            bitlocker::UNLOCK_VERB,
+            Duration::from_secs(10),
+        ) {
             None => return Err(ShellError::HostGone),
-            Some(Err(reason)) => return Err(ShellError::Host(reason)),
+            Some(Err(reason)) => return Err(reason),
             Some(Ok(())) => {}
         }
         // The dialog is Windows' own and stays open after the verb is started: the drive is

@@ -345,6 +345,99 @@ pub fn is_network_path(path: &Path) -> bool {
     }
 }
 
+/// Whether reading the content at `path` would fetch it from elsewhere: a server
+/// ([`is_network_path`]), inside an archive or on a phone ([`crate::site::off_disk`]), or a
+/// cloud placeholder whose content is not on this PC. Links are followed by their recorded
+/// targets, component by component, so a local symbolic link or junction that leads to a
+/// share or a placeholder counts too, although its own path looks local. Only attributes and
+/// link targets are read, never content, and a target on a server is judged from its path
+/// before anything there is touched, so asking fetches nothing. For reads nobody asked for
+/// (a preview, version information) and for handing a file to Windows to mount, where a
+/// fetch would download the whole file. Background thread.
+pub fn reading_fetches(path: &Path) -> bool {
+    reading_fetches_with(path, &is_network_path, &|meta| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt as _;
+            meta.file_attributes()
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = meta;
+            0
+        }
+    })
+}
+
+/// [`reading_fetches`] with how a path is told to be on a server and how an item's Windows
+/// attributes are read, so tests can name shares and placeholders that aren't there.
+fn reading_fetches_with(
+    path: &Path,
+    network: &dyn Fn(&Path) -> bool,
+    attributes: &dyn Fn(&std::fs::Metadata) -> u32,
+) -> bool {
+    /// Links followed before giving up and refusing: a loop fetches nothing, but a read
+    /// through one is not one to start either.
+    const MAX_LINKS: usize = 40;
+    let mut current = path.to_path_buf();
+    for _ in 0..MAX_LINKS {
+        if crate::site::off_disk(&current) || network(&current) {
+            return true;
+        }
+        match first_link(&current, attributes) {
+            FirstLink::None => return false,
+            FirstLink::Fetches => return true,
+            FirstLink::To(resolved) => current = resolved,
+        }
+    }
+    true
+}
+
+/// What the walk along a path's components found first.
+enum FirstLink {
+    /// No link and no placeholder: what is there is on this PC.
+    None,
+    /// A cloud placeholder: reading it downloads it.
+    Fetches,
+    /// A link, and the path with that component replaced by where it leads.
+    To(PathBuf),
+}
+
+/// The first component of `path` that is a link or a cloud placeholder, told by attributes
+/// alone. A component that cannot be read is passed over: the read itself will fail there,
+/// locally. A reparse point that is not a link (a placeholder folder, a compressed file)
+/// is passed over too; the file at the end is still checked on its own.
+fn first_link(path: &Path, attributes: &dyn Fn(&std::fs::Metadata) -> u32) -> FirstLink {
+    use std::path::Component;
+    let components: Vec<Component<'_>> = path.components().collect();
+    let mut prefix = PathBuf::new();
+    for (at, component) in components.iter().enumerate() {
+        prefix.push(component.as_os_str());
+        // A drive or root alone has nothing to ask; `C:` alone would ask about the
+        // folder the process is in on that drive.
+        if matches!(component, Component::Prefix(_) | Component::RootDir) {
+            continue;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(&prefix) else {
+            continue;
+        };
+        if crate::entry::is_online_only(attributes(&meta)) {
+            return FirstLink::Fetches;
+        }
+        if !meta.file_type().is_symlink() {
+            continue;
+        }
+        let Ok(mut resolved) = crate::link::link_target(&prefix) else {
+            continue;
+        };
+        for rest in &components[at + 1..] {
+            resolved.push(rest.as_os_str());
+        }
+        return FirstLink::To(resolved);
+    }
+    FirstLink::None
+}
+
 /// A DLL sitting beside `exe`, if any. Tetra ships as one exe with no DLLs of its own, so
 /// one beside it was put there by something else — and the exe's folder is first in the DLL
 /// search order, so an elevated run of a per-user copy would load it as administrator.
@@ -784,6 +877,91 @@ fn arm_watcher(
     .map_err(io::Error::other)?;
     watcher.watch(path, mode).map_err(io::Error::other)?;
     Ok(Box::new(DirWatch(watcher)))
+}
+
+#[cfg(test)]
+mod fetch_tests {
+    use super::*;
+
+    /// A share and a placeholder that aren't there, told by name: the walk is what is
+    /// tested, not how Windows spells either (that is `path::is_network_with` and
+    /// `entry::is_online_only`, tested with their own).
+    fn fetches(path: &Path) -> bool {
+        reading_fetches_with(
+            path,
+            &|path| path.to_string_lossy().contains("nas-share"),
+            &|_| 0,
+        )
+    }
+
+    fn link(target: &Path, at: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, at).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            std::os::windows::fs::symlink_file(target, at).is_ok()
+                || std::os::windows::fs::symlink_dir(target, at).is_ok()
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, at);
+            false
+        }
+    }
+
+    #[test]
+    fn a_link_to_a_share_fetches_and_a_local_file_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = dir.path().join("here.exe");
+        std::fs::write(&local, b"").unwrap();
+        assert!(!fetches(&local));
+        assert!(!fetches(&dir.path().join("missing.exe")));
+        // A link whose own path is local but which leads to a share: judged by where it
+        // leads, without touching the share.
+        let to_share = dir.path().join("to-share.exe");
+        if link(Path::new("../nas-share/tool.exe"), &to_share) {
+            assert!(fetches(&to_share));
+        }
+        // Through a linked folder, and through two links.
+        let folder = dir.path().join("folder");
+        if link(Path::new("../nas-share"), &folder) {
+            assert!(fetches(&folder.join("tool.exe")));
+        }
+        let to_local = dir.path().join("to-local.exe");
+        if link(&local, &to_local) {
+            assert!(!fetches(&to_local));
+        }
+        // A loop is refused rather than followed for ever.
+        let loop_a = dir.path().join("loop-a.exe");
+        let loop_b = dir.path().join("loop-b.exe");
+        if link(&loop_b, &loop_a) && link(&loop_a, &loop_b) {
+            assert!(fetches(&loop_a));
+        }
+    }
+
+    #[test]
+    fn a_placeholder_fetches_even_through_a_local_link() {
+        // `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`, as a placeholder's attributes carry it.
+        let dir = tempfile::tempdir().unwrap();
+        let cloud = dir.path().join("cloud.exe");
+        std::fs::write(&cloud, b"").unwrap();
+        let fetches = |path: &Path| {
+            reading_fetches_with(path, &|_| false, &|meta| {
+                if meta.is_file() && meta.len() == 0 {
+                    0x40_0000
+                } else {
+                    0
+                }
+            })
+        };
+        assert!(fetches(&cloud));
+        let to_cloud = dir.path().join("to-cloud.exe");
+        if link(&cloud, &to_cloud) {
+            assert!(fetches(&to_cloud));
+        }
+    }
 }
 
 #[cfg(all(test, windows))]

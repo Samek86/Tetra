@@ -317,6 +317,11 @@ actions!(
     ]
 );
 
+/// The key context around an Office document in the preview pane and Quick Look
+/// (`preview::office_view`): clicking into the document gives it the keyboard, so the
+/// keys below are bound there as well as in the list.
+pub(crate) const OFFICE_PREVIEW_CONTEXT: &str = "OfficePreview";
+
 pub(crate) fn bind_keys(cx: &mut App) {
     // The confirmation and conflict dialogs' Tab and Enter (the window binds them too).
     crate::components::dialog::bind_keys(cx);
@@ -333,6 +338,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", SpacePreview, list),
         KeyBinding::new("shift-space", SpacePreview, list),
         KeyBinding::new("escape", Escape, list),
+        // In an Office document the keyboard is the document's: Escape still closes
+        // Quick Look (the list is not around it, so its own binding never matches),
+        // and Ctrl+C is the selected text's, never the files' — the document copies
+        // it itself, so the file copy bound at the Explorer level is shadowed here.
+        KeyBinding::new("escape", Escape, Some(OFFICE_PREVIEW_CONTEXT)),
+        KeyBinding::new("ctrl-c", gpui::NoAction, Some(OFFICE_PREVIEW_CONTEXT)),
+        KeyBinding::new("ctrl-insert", gpui::NoAction, Some(OFFICE_PREVIEW_CONTEXT)),
         KeyBinding::new("enter", OpenSelected, list),
         KeyBinding::new("ctrl-enter", OpenInNewTab, list),
         KeyBinding::new("alt-enter", ShowProperties, list),

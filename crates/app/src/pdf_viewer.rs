@@ -513,7 +513,8 @@ impl PdfViewerWindow {
     fn on_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) -> bool {
         let line = theme::scaled_px(20.);
         let delta = event.delta.pixel_delta(line);
-        if event.modifiers.control && !event.modifiers.alt {
+        // Ctrl is what zooms, Alt beside it or not, as in the image viewer.
+        if event.modifiers.control {
             self.zoom_around(event.position, wheel_notches(delta.y, line), cx);
             return true;
         }

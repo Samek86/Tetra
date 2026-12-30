@@ -2334,14 +2334,19 @@ pub(crate) fn bring_over_clipboard(folder: &Path) -> Result<Option<Vec<PathBuf>>
 /// (the caller ejects the device instead); otherwise the outcome, with the reason on failure.
 /// The host then retires, as after a command, and the spare takes its place. Background thread.
 pub(crate) fn eject_with_verb(root: &std::path::Path) -> Option<Result<(), String>> {
-    run_drive_verb(root, "eject")
+    run_drive_verb(root, "eject", QUERY_TIMEOUT).map(|ran| ran.map_err(|e| e.to_string()))
 }
 
 /// Runs the shell's verb `verb` on drive `root` in the host, as [`eject_with_verb`] does for
 /// `eject`: `unlock-bde` shows Windows' dialog for a locked BitLocker drive (#623). Returns once
 /// the verb was started, not once the dialog it opens is closed. `None` when there is no host to
-/// run it in. Background thread.
-pub(crate) fn run_drive_verb(root: &std::path::Path, verb: &str) -> Option<Result<(), String>> {
+/// run it in. The failure keeps its kind ([`ShellError::HostTimeout`] above all: a verb that
+/// outlasts `within` may still land, which is not the same as one that failed). Background thread.
+pub(crate) fn run_drive_verb(
+    root: &std::path::Path,
+    verb: &str,
+    within: Duration,
+) -> Option<Result<(), ShellError>> {
     if !isolated() {
         return None;
     }
@@ -2362,11 +2367,11 @@ pub(crate) fn run_drive_verb(root: &std::path::Path, verb: &str) -> Option<Resul
             return None;
         }
     };
-    let result = match wait.recv_timeout(QUERY_TIMEOUT) {
+    let result = match wait.recv_timeout(within) {
         Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e.to_string()),
-        Err(flume::RecvTimeoutError::Timeout) => Err(ShellError::HostTimeout.to_string()),
-        Err(flume::RecvTimeoutError::Disconnected) => Err(ShellError::HostGone.to_string()),
+        Ok(Err(e)) => Err(e),
+        Err(flume::RecvTimeoutError::Timeout) => Err(ShellError::HostTimeout),
+        Err(flume::RecvTimeoutError::Disconnected) => Err(ShellError::HostGone),
     };
     // Closing its stdin retires the host; it exits once its windows are gone.
     drop(HOST.lock().take_if(|h| h.generation == generation));

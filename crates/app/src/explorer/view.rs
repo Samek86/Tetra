@@ -398,6 +398,10 @@ impl Explorer {
             .on_action(cx.listener(Self::unless_asking(Self::collapse_all_groups_action)))
             .on_action(cx.listener(Self::unless_asking(Self::expand_all_groups_action)))
             .on_action(cx.listener(Self::unless_asking(Self::fit_columns)))
+            // Escape is handled here, not on the list: it is also bound in an Office
+            // document in the preview, which the list does not surround, and Quick Look
+            // must close from there too.
+            .on_action(cx.listener(Self::unless_asking(Self::escape)))
             .on_action(cx.listener(Self::unless_asking(Self::copy_files)))
             .on_action(cx.listener(Self::unless_asking(Self::cut_files)))
             .on_action(cx.listener(Self::unless_asking(Self::paste_files)))

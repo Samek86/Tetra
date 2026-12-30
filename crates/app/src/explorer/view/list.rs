@@ -1973,7 +1973,6 @@ impl Explorer {
             .on_action(cx.listener(Self::invert_selection))
             .on_action(cx.listener(Self::toggle_cursor))
             .on_action(cx.listener(Self::space_preview_action))
-            .on_action(cx.listener(Self::escape))
             .on_action(once(cx.listener(Self::open_selected)))
             .on_action(once(cx.listener(Self::open_in_new_tab)))
             .on_action(once(cx.listener(Self::open_in_split)))

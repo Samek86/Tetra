@@ -1395,7 +1395,12 @@ impl PreviewPane {
             }
             PreviewBody::Slides(view) => super::office::slides_pane(view, select),
             // MiruOffice scrolls and zooms inside the entity; no pane scrollbar over it.
-            PreviewBody::Office(view) => div().size_full().child(view.clone()).into_any_element(),
+            // The key context is the document's own keys (Escape, Ctrl+C of its text).
+            PreviewBody::Office(view) => div()
+                .key_context(super::super::OFFICE_PREVIEW_CONTEXT)
+                .size_full()
+                .child(view.clone())
+                .into_any_element(),
             PreviewBody::Loading(since) if media_loading(&preview.path, &preview.entry) => {
                 media_placeholder(*since, &preview.path, &preview.entry)
             }
