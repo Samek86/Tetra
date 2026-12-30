@@ -285,6 +285,10 @@ impl Workspace {
             .into_any_element()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the panel header top to bottom, in one chain"
+    )]
     fn basket_header(place: BasketPlace, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let place_button =
             |id: &'static str, label: String, target: BasketPlace, cx: &mut Context<Self>| {
