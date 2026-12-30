@@ -33,7 +33,7 @@ pub fn version_info(path: &Path) -> Option<VersionInfo> {
     if let Some((block, fixed, get)) = strings {
         info.description = get("FileDescription");
         info.product = get("ProductName");
-        info.file_version = get("FileVersion").or_else(|| fixed.map(|f| f.0));
+        info.file_version = get("FileVersion").or_else(|| fixed.clone().map(|f| f.0));
         info.product_version = get("ProductVersion").or_else(|| fixed.map(|f| f.1));
         info.company = get("CompanyName");
         info.original_name = get("OriginalFilename");
