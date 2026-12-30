@@ -313,7 +313,8 @@ mod tests {
     fn a_moved_entry_joins_the_group_it_lands_in() {
         // Copy path dragged right under Open: it joins Open's group; its own keeps its separator.
         let at = DEFAULT.iter().position(|k| *k == "copy_path").unwrap();
-        let order = moved(&DEFAULT, at, 1);
+        let under_open = DEFAULT.iter().position(|k| *k == "open").unwrap() + 1;
+        let order = moved(&DEFAULT, at, under_open);
         assert_eq!(
             arranged(&FOLDER, &order),
             [
