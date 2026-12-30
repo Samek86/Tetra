@@ -838,7 +838,16 @@ impl ImageViewerWindow {
             })
             .collect();
         let mut seen: HashSet<PathBuf> = HashSet::new();
-        self.pending_thumbs = (-12isize..=12)
+        // Nearest first, as prefetch is: a HEIC thumbnail costs a whole HEVC decode, so
+        // left-to-right order left the strip's middle (the picture on screen and its
+        // neighbours) black longest.
+        let mut thumb_steps: Vec<isize> = vec![0];
+        for radius in 1..=12isize {
+            thumb_steps.push(radius);
+            thumb_steps.push(-radius);
+        }
+        self.pending_thumbs = thumb_steps
+            .into_iter()
             .filter_map(|step| self.sibling_at(step).map(|sibling| (step, sibling)))
             .filter(|(step, sibling)| {
                 // The current picture itself was opened explicitly, placeholder or not:
