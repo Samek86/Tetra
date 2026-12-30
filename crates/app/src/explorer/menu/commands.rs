@@ -131,16 +131,32 @@ impl Explorer {
                 let tx = self.events_tx.clone();
                 spawn_thread("mount-image", move || {
                     for path in &paths {
-                        if let Err(e) = shell.run_path_verb(path, "mount") {
-                            let name = path
-                                .file_name()
-                                .map_or_default(|n| n.to_string_lossy().into_owned());
+                        let name = path
+                            .file_name()
+                            .map_or_default(|n| n.to_string_lossy().into_owned());
+                        // Mounting reads the whole image: one whose content is not on
+                        // this PC (a placeholder, a share, a link leading to either)
+                        // would be downloaded or mounted over the network, so it is
+                        // refused here too, not only kept out of the menu.
+                        if arke_core::fs::reading_fetches(path) {
                             let _ = tx.send(AppEvent::Notice(Err(t!(
-                                "error.mount_failed",
-                                name = name,
-                                error = e
+                                "error.mount_not_local",
+                                name = name
                             )
                             .into_owned())));
+                            continue;
+                        }
+                        if let Err(e) = shell.run_path_verb(path, "mount") {
+                            // The raw reason is for the log; the notice says what
+                            // happened in words. A timeout is not a failure: the
+                            // mount may still land and appear as a drive.
+                            log::warn!("mounting {} failed: {e}", path.display());
+                            let notice = if matches!(e, ShellError::HostTimeout) {
+                                t!("error.mount_maybe", name = name)
+                            } else {
+                                t!("error.mount_failed", name = name)
+                            };
+                            let _ = tx.send(AppEvent::Notice(Err(notice.into_owned())));
                         }
                     }
                 });

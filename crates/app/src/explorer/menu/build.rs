@@ -268,6 +268,41 @@ impl Explorer {
         )
     }
 
+    /// Whether Mount is offered for `targets`: disk images whose content is on this PC.
+    /// Mounting reads the whole image, so one on a server or a cloud placeholder (whose
+    /// download that would start) is not offered it, however its name ends. The entries
+    /// the menu is for say which are placeholders; a link leading to a share or a
+    /// placeholder is refused when picked instead (`commands.rs`), since following it is
+    /// file system work the menu does not wait for.
+    fn mount_offered(&self, targets: &[(PathBuf, bool)]) -> bool {
+        if !targets.iter().all(|(path, dir)| {
+            !dir && is_mountable_image(path)
+                && !arke_core::site::off_disk(path)
+                && !arke_core::fs::is_network_path(path)
+                // A share as written, on any platform: `is_network_path` only knows
+                // mapped drives where Windows records them.
+                && !arke_core::path::is_network_with(path, |_| false)
+        }) {
+            return false;
+        }
+        if self.search.mode {
+            return !self
+                .selected_hits()
+                .iter()
+                .any(|(_, hit)| hit.entry.is_cloud_placeholder());
+        }
+        if let Some((_, picked)) = self.level_pick() {
+            return !picked.is_cloud_placeholder();
+        }
+        match self.view() {
+            Some(view) => !view
+                .iter()
+                .filter(|e| self.selection.contains(&e.name))
+                .any(arke_core::Entry::is_cloud_placeholder),
+            None => true,
+        }
+    }
+
     /// What Ctrl+D favorites: the first selected item, or the folder shown when nothing
     /// is selected — the same target the menu's Add to favorites takes.
     pub(crate) fn favorite_target(&self) -> Option<(PathBuf, bool)> {
@@ -901,11 +936,9 @@ impl Explorer {
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
         let mut entries = Vec::new();
-        // Disk images Windows can mount as a drive: at the very top, as asked.
-        if targets
-            .iter()
-            .all(|(path, dir)| !dir && is_mountable_image(path))
-        {
+        // Disk images Windows can mount as a drive: at the very top, as asked, when
+        // their content is on this PC (mounting a placeholder would download it whole).
+        if self.mount_offered(targets) {
             entries.push(item(lab("mount", t!("menu.mount")), None, C::MountImage));
         }
         entries.push(item(lab("open", t!("menu.open")), Some("Enter"), C::Open));

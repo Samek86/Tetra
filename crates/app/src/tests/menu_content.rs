@@ -550,13 +550,22 @@ fn a_packaged_submenu_that_only_repeats_rows_stays_out(cx: &mut TestAppContext) 
 }
 
 /// ISO/VHD/VHDX/IMG: Mount is the very first row of Tetra's own menu; other files have none.
+/// An image whose content is not on this PC — a cloud placeholder, or one on a share —
+/// is not offered it: mounting would download it whole or mount it over the network.
 #[gpui::test]
 fn mount_is_first_for_disk_images(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
         r"C:\img",
-        vec![file("a.iso", 1), file("b.txt", 1), file("c.VHDX", 1)],
+        vec![
+            file("a.iso", 1),
+            file("b.txt", 1),
+            file("c.VHDX", 1),
+            // `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`: online-only.
+            Entry::new("d.iso", EntryKind::File, 1, None, 0x40_0000),
+        ],
     );
+    fs.insert_dir(r"\\nas\share", vec![file("e.iso", 1)]);
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, shell, r"C:\img");
     wait_until(cx, &view, "load", loaded(r"C:\img"));
@@ -570,7 +579,7 @@ fn mount_is_first_for_disk_images(cx: &mut TestAppContext) {
             })
         })
     };
-    // Sorted by name: a.iso, b.txt, c.VHDX.
+    // Sorted by name: a.iso, b.txt, c.VHDX, d.iso.
     right_click(&view, cx, Some(0));
     assert_eq!(first_label(&view, cx).as_deref(), Some("Mount"));
     cx.simulate_keystrokes("escape");
@@ -579,4 +588,16 @@ fn mount_is_first_for_disk_images(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     right_click(&view, cx, Some(2));
     assert_eq!(first_label(&view, cx).as_deref(), Some("Mount"));
+    cx.simulate_keystrokes("escape");
+    // The placeholder: no Mount, so Open is first again.
+    right_click(&view, cx, Some(3));
+    assert_eq!(first_label(&view, cx).as_deref(), Some("Open"));
+    cx.simulate_keystrokes("escape");
+    // On a share, the same.
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"\\nas\share"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "load share", loaded(r"\\nas\share"));
+    right_click(&view, cx, Some(0));
+    assert_eq!(first_label(&view, cx).as_deref(), Some("Open"));
 }

@@ -369,3 +369,89 @@ fn the_details_fold_away_and_the_preview_takes_their_room(cx: &mut TestAppContex
         "the preview is as tall as before: {back:?} / {frame:?}"
     );
 }
+
+/// An Office document in the preview takes the keyboard when clicked, so its keys are
+/// routed as the document's: Ctrl+C reaches the document (which copies its selected
+/// text) and never the file copy bound around it, and Escape still reaches the pane
+/// that closes Quick Look, although the list that usually takes it is not around the
+/// document. The tree here is the pane's shape in miniature: Explorer around an
+/// OfficePreview around a focused document that hears its own keys, as MiruOffice's
+/// entity does.
+#[gpui::test]
+fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext) {
+    use gpui::{Context, FocusHandle, KeyDownEvent, Render, Window, div, prelude::*};
+
+    #[derive(Default)]
+    struct Keys {
+        focus: Option<FocusHandle>,
+        copied_files: usize,
+        escaped: usize,
+        document_keys: Vec<String>,
+    }
+
+    impl Render for Keys {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+            div()
+                .key_context("Explorer")
+                .size_full()
+                .on_action(cx.listener(|this, _: &crate::explorer::CopyFiles, _, _| {
+                    this.copied_files += 1;
+                }))
+                .on_action(cx.listener(|this, _: &crate::explorer::Escape, _, _| {
+                    this.escaped += 1;
+                }))
+                .child(
+                    div()
+                        .key_context(crate::explorer::OFFICE_PREVIEW_CONTEXT)
+                        .size_full()
+                        .child(
+                            div()
+                                .id("document")
+                                .track_focus(&focus)
+                                .size_full()
+                                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, _| {
+                                    this.document_keys.push(format!(
+                                        "{}{}",
+                                        if event.keystroke.modifiers.control {
+                                            "ctrl-"
+                                        } else {
+                                            ""
+                                        },
+                                        event.keystroke.key
+                                    ));
+                                })),
+                        ),
+                )
+        }
+    }
+
+    cx.update(|cx| crate::explorer::bind_keys(cx));
+    let (view, cx) = cx.add_window_view(|_, _| Keys::default());
+    let focus = view
+        .update(cx, |keys, cx| {
+            keys.focus.get_or_insert_with(|| cx.focus_handle()).clone()
+        })
+        .clone();
+    cx.update(|window, cx| window.focus(&focus, cx));
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("ctrl-c");
+    cx.run_until_parked();
+    view.update(cx, |keys, _| {
+        assert_eq!(
+            keys.copied_files, 0,
+            "Ctrl+C in the document copies no files"
+        );
+        assert_eq!(keys.document_keys, ["ctrl-c"], "the document hears Ctrl+C");
+    });
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    view.update(cx, |keys, _| {
+        assert_eq!(
+            keys.escaped, 1,
+            "Escape reaches the pane, closing Quick Look"
+        );
+    });
+}

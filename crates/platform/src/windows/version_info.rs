@@ -21,9 +21,13 @@ const MAX_RESOURCE: u32 = 8 * 1024 * 1024;
 const MAX_TEXT: usize = 256;
 
 /// The version information of the program file at `path`; `None` when it has none (or
-/// cannot be read). Callers keep cloud placeholders and network paths away: reading the
-/// resource would fetch the file.
+/// cannot be read). A file whose content is not on this PC — a cloud placeholder, a share,
+/// or a local link leading to either — is left alone: selecting it must not fetch it, so
+/// that is judged by where the path really leads, not by how it is written.
 pub fn version_info(path: &Path) -> Option<VersionInfo> {
+    if arke_core::fs::reading_fetches(path) {
+        return None;
+    }
     let architecture = architecture(path);
     let strings = resource_strings(path);
     let mut info = VersionInfo {
@@ -57,12 +61,18 @@ fn clean(text: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// Unicode format characters (category Cf, the ones that can hide or reorder text).
+/// Unicode format characters (category Cf, the ones that can hide or reorder text):
+/// the bidi controls and zero-width characters, the tag characters that spell invisible
+/// text of their own, and the rest of the category.
 fn is_format(c: char) -> bool {
     matches!(c,
-        '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}'
+        '\u{00AD}' | '\u{0600}'..='\u{0605}' | '\u{061C}' | '\u{06DD}' | '\u{070F}'
+        | '\u{0890}'..='\u{0891}' | '\u{08E2}' | '\u{180E}' | '\u{200B}'..='\u{200F}'
         | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}'
-        | '\u{2066}'..='\u{206F}' | '\u{FEFF}')
+        | '\u{2066}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}'
+        | '\u{13430}'..='\u{1343F}'
+        | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+        | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
 }
 
 /// `path` as a verbatim (`\\?\`) path, so a program deeper than MAX_PATH still
@@ -244,6 +254,11 @@ mod tests {
         assert_eq!(clean("  Tetra\0\0"), Some("Tetra".to_owned()));
         assert_eq!(clean("a\u{7}b\nc"), Some("abc".to_owned()));
         assert_eq!(clean("a\u{202E}b\u{200B}c"), Some("abc".to_owned()));
+        // Tag characters and the rest of the format category hide text just as well.
+        assert_eq!(
+            clean("1\u{E0032}\u{2067}.\u{FFF9}0\u{0600}"),
+            Some("1.0".to_owned())
+        );
         assert_eq!(clean("   "), None);
         assert_eq!(clean(&"x".repeat(300)).map(|s| s.len()), Some(MAX_TEXT));
     }
