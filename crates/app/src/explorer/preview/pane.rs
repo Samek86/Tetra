@@ -687,10 +687,14 @@ impl PreviewPane {
     }
 
     /// Whether the item on screen is an Office document Tetra's viewer opens: like a PDF it
-    /// gets the labeled open pair. Templates (.dotx, .xltx) and .xlsb have no viewer, so
-    /// they keep the plain Open.
+    /// gets the labeled open pair, so the preview can be read full-window. Presentations
+    /// included — the pane keeps their slide cards (the slide view takes the keyboard),
+    /// but the viewer window renders them. Templates (.dotx, .xltx) and .xlsb have no
+    /// viewer, so they keep the plain Open.
     pub(super) fn is_office(preview: &Preview) -> bool {
-        !preview.entry.is_dir_like() && super::office_view::supported(&preview.entry.name)
+        !preview.entry.is_dir_like()
+            && crate::open_choices::OpenKind::of_path(&preview.path)
+                == Some(crate::open_choices::OpenKind::Office)
     }
 
     pub(super) fn office_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {

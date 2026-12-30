@@ -67,7 +67,8 @@ pub(crate) fn open(path: PathBuf, services: Services, cx: &mut App) {
         crate::window_place::centered_on_current_display(size(px(WIDTH), px(HEIGHT)), cx);
     let opened = cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            // Full-window, as asked: the preview is small, this window is for reading.
+            window_bounds: Some(WindowBounds::Maximized(bounds)),
             display_id,
             titlebar: Some(TitlebarOptions {
                 title: Some(title.into()),
