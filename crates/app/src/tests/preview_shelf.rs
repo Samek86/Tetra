@@ -1475,7 +1475,7 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("file-basket-bottom").is_none());
     let right = cx.debug_bounds("file-basket-right").expect("right panel");
     assert!(right.size.width > gpui::px(200.), "{right:?}");
-    let place = cx.update(|cx| {
+    let place = cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
             .read(cx)
             .settings

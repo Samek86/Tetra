@@ -255,14 +255,14 @@ impl Workspace {
             .flex_col()
             .bg(theme::frame())
             .border_color(theme::line())
-            .when(place == BasketPlace::Bottom, |d| d.border_t_1())
-            .when(place == BasketPlace::Right, |d| d.border_l_1())
+            .when(place == BasketPlace::Bottom, gpui::Styled::border_t_1)
+            .when(place == BasketPlace::Right, gpui::Styled::border_l_1)
             .text_size(theme::fs_13())
             .text_color(theme::text())
-            .child(self.basket_header(place, count, cx))
+            .child(Self::basket_header(place, count, cx))
             .child(body)
             .child(self.basket_footer(count, cx))
-            .drop_target(Workspace::shelf_drop_place(
+            .drop_target(Self::shelf_drop_place(
                 match place {
                     BasketPlace::Bottom => "file-basket-bottom",
                     _ => "file-basket-right",
@@ -272,12 +272,7 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn basket_header(
-        &self,
-        place: BasketPlace,
-        count: usize,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn basket_header(place: BasketPlace, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let place_button =
             |id: &'static str, label: String, target: BasketPlace, cx: &mut Context<Self>| {
                 Button::new(id, label)
@@ -368,7 +363,7 @@ impl Workspace {
             .gap(theme::s_8())
             .border_t_1()
             .border_color(theme::line())
-            .child(self.basket_action(
+            .child(Self::basket_action(
                 "basket-panel-reveal",
                 t!("basket.reveal").into_owned(),
                 !has_pick,
@@ -386,7 +381,7 @@ impl Workspace {
                     }
                 },
             ))
-            .child(self.basket_action(
+            .child(Self::basket_action(
                 "basket-panel-copy",
                 t!("shelf.copy_here").into_owned(),
                 count == 0,
@@ -396,7 +391,7 @@ impl Workspace {
                     this.basket_transfer(paths, false, cx);
                 },
             ))
-            .child(self.basket_action(
+            .child(Self::basket_action(
                 "basket-panel-move",
                 t!("shelf.move_here").into_owned(),
                 count == 0,
@@ -407,7 +402,7 @@ impl Workspace {
                 },
             ))
             .child(div().flex_1())
-            .child(self.basket_action(
+            .child(Self::basket_action(
                 "basket-panel-clear",
                 t!("shelf.clear").into_owned(),
                 count == 0,
@@ -422,7 +417,6 @@ impl Workspace {
     }
 
     fn basket_action(
-        &self,
         id: &'static str,
         label: String,
         disabled: bool,
@@ -441,9 +435,8 @@ impl Workspace {
     /// The picked item, or every item still there when none is picked (as in the
     /// basket window).
     fn basket_chosen(&self, cx: &gpui::App) -> Vec<PathBuf> {
-        let items = ShelfStore::global_ref(cx)
-            .map(|store| store.shelf().items().to_vec())
-            .unwrap_or_default();
+        let items =
+            ShelfStore::global_ref(cx).map_or_default(|store| store.shelf().items().to_vec());
         let picked: Vec<PathBuf> = items
             .iter()
             .filter(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)))
@@ -564,7 +557,7 @@ impl Workspace {
                     .absolute()
                     .top_0()
                     .right_0()
-                    .child(self.basket_remove(path, cx)),
+                    .child(Self::basket_remove(path, cx)),
             );
         match self.basket_drag(&item, cx) {
             Some(dragged) => tile
@@ -661,7 +654,7 @@ impl Workspace {
                             }),
                     ),
             )
-            .child(self.basket_remove(path, cx));
+            .child(Self::basket_remove(path, cx));
         match self.basket_drag(&item, cx) {
             Some(dragged) => row
                 .on_drag(dragged, |dragged, grab, _, cx| {
@@ -673,7 +666,7 @@ impl Workspace {
         }
     }
 
-    fn basket_remove(&self, path: PathBuf, cx: &mut Context<Self>) -> AnyElement {
+    fn basket_remove(path: PathBuf, cx: &mut Context<Self>) -> AnyElement {
         IconButton::new(
             format!("basket-panel-remove-{}", folder_key(&path)),
             Icon::Close,

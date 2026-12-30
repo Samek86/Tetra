@@ -925,6 +925,10 @@ impl PreviewPane {
     /// card -- its own icon large, what a program file says about itself (product,
     /// version, company, architecture), and the facts every file has (kind, size,
     /// dates), with the Open button under them.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the info card top to bottom, in one chain"
+    )]
     fn look_info_card(&self, preview: &Preview, open: AnyElement) -> AnyElement {
         let version = preview.version.as_ref();
         let icon = self

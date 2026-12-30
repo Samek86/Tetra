@@ -85,6 +85,10 @@ fn verbatim(path: &Path) -> std::path::PathBuf {
 /// The resource's strings, read in the first language it declares, else US English: the
 /// language id, the fixed file/product versions, and a getter by string name. The getter
 /// borrows the resource buffer, so the strings are copied out before it goes.
+#[expect(
+    clippy::type_complexity,
+    reason = "the language, the fixed versions and the getter, read once"
+)]
 fn resource_strings(
     path: &Path,
 ) -> Option<(
@@ -149,7 +153,9 @@ fn resource_strings(
     let pairs = query(r"\VarFileInfo\Translation").unwrap_or_default();
     let language = pairs.first().copied().unwrap_or(0x0409);
     let mut blocks: Vec<String> = pairs
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| format!("{:04X}{:04X}", pair[0], pair[1]))
         .collect();
     for common in ["040904B0", "040904E4", "000004B0"] {
@@ -224,7 +230,6 @@ fn language_name(id: u16) -> Option<String> {
         0x0416 | 0x0816 => "Portuguese",
         0x0419 => "Russian",
         0x041E => "Thai",
-        0x0000 | 0x007F => return None,
         _ => return None,
     };
     // The commonest spelling carries its place, as the Details tab has it.
