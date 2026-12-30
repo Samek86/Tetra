@@ -1461,10 +1461,10 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
 
     // Opening again closes the panel; opening once more reopens it at the bottom,
     // because that place is remembered.
-    ws.update(cx, |ws, cx| ws.open_file_basket(cx));
+    ws.update(cx, crate::workspace::Workspace::open_file_basket);
     cx.run_until_parked();
     assert!(cx.debug_bounds("file-basket-bottom").is_none());
-    ws.update(cx, |ws, cx| ws.open_file_basket(cx));
+    ws.update(cx, crate::workspace::Workspace::open_file_basket);
     cx.run_until_parked();
     assert!(cx.debug_bounds("file-basket-bottom").is_some());
 
