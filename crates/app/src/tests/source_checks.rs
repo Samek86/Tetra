@@ -216,6 +216,7 @@ fn ui_text_comes_from_locales() {
         "platform/windows/pdf.rs",
         "platform/windows/takeover.rs",
         "platform/windows/virtual_drop.rs",
+        "platform/windows/version_info.rs", // language names as the Details tab spells them
     ];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let is_cjk = |c: char| matches!(c, '\u{3000}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}');
@@ -546,6 +547,12 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/preview/video.rs player_button",
     // Quick Look's zoom readouts are pills floating over the preview (R_FULL, overlay),
     // a number that resets the zoom when clicked.
+    // The info card for a file with no preview: an icon, fact rows and an Open button,
+    // laid out for the card; no component draws it.
+    "explorer/preview/quick_look.rs look_info_card",
+    // The properties window's Details card: label/value rows in a card, like the
+    // window's other cards.
+    "properties/cards.rs details_card",
     "explorer/preview/quick_look.rs doc_zoom_chip",
     "explorer/preview/quick_look.rs zoom_chip",
     // The search box's scope: a part of the text box, not a button beside it.

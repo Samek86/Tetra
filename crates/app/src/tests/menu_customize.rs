@@ -167,8 +167,11 @@ fn menu_entries_reorder_by_drag_in_settings(cx: &mut TestAppContext) {
     // The preview shows the menu opened down from the pointer: the icon row on top (#671).
     assert!(above(cx, "menu-preview", "actions", "open"));
 
-    // Properties dragged up onto Open.
-    let (from, to) = (drawn(cx, "menu-row properties"), drawn(cx, "menu-row open"));
+    // Properties dragged up onto Mount, the top row.
+    let (from, to) = (
+        drawn(cx, "menu-row properties"),
+        drawn(cx, "menu-row mount"),
+    );
     drag(cx, from, to);
     assert_eq!(settings(cx).menu_order, first("properties"));
     assert!(above(cx, "menu-row", "properties", "open"));
@@ -231,7 +234,10 @@ fn menu_rows_reorder_live_with_the_shared_drag(cx: &mut TestAppContext) {
     cx.run_until_parked();
     settings_category(cx, &t!("settings.context_menu"));
     refresh(cx);
-    let (from, to) = (drawn(cx, "menu-row properties"), drawn(cx, "menu-row open"));
+    let (from, to) = (
+        drawn(cx, "menu-row properties"),
+        drawn(cx, "menu-row mount"),
+    );
     cx.simulate_mouse_down(from.center(), MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(
         from.center() + point(px(8.), px(-2.)),
