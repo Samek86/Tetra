@@ -550,17 +550,63 @@ impl Sidebar {
         // open, as the hidden buttons beside it are.
         let toggle_hidden = Workspace::sidebar_toggle_hidden(cx);
         let toggle = (editing || !toggle_hidden).then(|| {
-            let toggle = Workspace::sidebar_toggle(self.workspace.clone(), cx);
-            div()
-                .pr(theme::s_8())
+            Workspace::sidebar_toggle(self.workspace.clone(), cx)
                 .when(toggle_hidden, |d| d.opacity(0.35))
-                .child(toggle)
+                .into_any_element()
         });
         // Nothing left in the row but the brand (every button hidden or in the panes' bars,
         // and the sidebar button too): it isn't drawn, so no empty strip stays above the
         // sections (#937). The window is still moved by the panes' bars.
         if buttons.is_empty() && toggle.is_none() && !logo {
             return None;
+        }
+        // The row's padding and gaps are drag areas of their own, at the same widths:
+        // every empty stretch of the title row moves the window and double-clicks to
+        // maximize or restore, the brand and the room beside it included.
+        let spacer = |id: &'static str, w: gpui::Pixels| {
+            super::drag_area_quiet(id, self.workspace.clone())
+                .flex_none()
+                .w(w)
+                .h_full()
+                .into_any_element()
+        };
+        let mut row: Vec<AnyElement> = vec![spacer("brand-lead", theme::s_12())];
+        if logo {
+            row.push(
+                super::drag_area_quiet("brand-mark", self.workspace.clone())
+                    .debug_selector(|| "brand-mark".to_owned())
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .child(crate::brand::title_brand())
+                    .into_any_element(),
+            );
+        }
+        let had_buttons = !buttons.is_empty();
+        for (ix, button) in buttons.into_iter().enumerate() {
+            if logo || ix > 0 {
+                row.push(spacer(
+                    ["brand-gap-0", "brand-gap-1", "brand-gap-2", "brand-gap-3"][ix.min(3)],
+                    theme::s_2(),
+                ));
+            }
+            row.push(button);
+        }
+        if logo || had_buttons {
+            row.push(spacer("brand-gap-end", theme::s_2()));
+        }
+        row.push(
+            super::drag_area_quiet("brand", self.workspace.clone())
+                .debug_selector(|| "brand".to_owned())
+                .h_full()
+                .flex_1()
+                .min_w_0()
+                .into_any_element(),
+        );
+        if let Some(toggle) = toggle {
+            row.push(spacer("brand-gap-toggle", theme::s_2()));
+            row.push(toggle);
+            row.push(spacer("brand-end", theme::s_8()));
         }
         Some(
             marks::mark(div(), Mark::SidebarTop)
@@ -569,26 +615,7 @@ impl Sidebar {
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap(theme::s_2())
-                .when(logo, |d| {
-                    d.pl(theme::s_12()).child(
-                        super::drag_area_quiet("brand-mark", self.workspace.clone())
-                            .debug_selector(|| "brand-mark".to_owned())
-                            .h_full()
-                            .flex()
-                            .items_center()
-                            .child(crate::brand::title_brand()),
-                    )
-                })
-                .when(!logo, |d| d.pl(theme::s_12()))
-                .children(buttons)
-                .child(
-                    super::drag_area_quiet("brand", self.workspace.clone())
-                        .h_full()
-                        .flex_1()
-                        .min_w_0(),
-                )
-                .children(toggle),
+                .children(row),
         )
     }
 

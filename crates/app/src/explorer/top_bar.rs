@@ -560,6 +560,9 @@ impl Explorer {
             .child(measure(&title.row))
             .child(measure(&title.middle))
             .children(Self::title_drag_bands(caption_w, cx))
+            // The menu's left padding as a drag area, so the empty stretch before the
+            // toolbar icons moves the window and double-clicks like the rest of the row.
+            .child(Self::title_drag("menu-lead", cx).w(theme::s_8()))
             .child(self.render_title_menu(plan.shown, plan.overflow, window, cx))
             .child(Self::title_drag("search-lead", cx).flex_1().h_full())
             // Gear over the right-hand bookmarks tree: the update badge sits left of the

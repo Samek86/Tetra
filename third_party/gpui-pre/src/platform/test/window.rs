@@ -67,6 +67,8 @@ pub(crate) struct TestWindowState {
     external_drag_files: Vec<(PathBuf, bool)>,
     start_external_drag_result: bool,
     window_moves: usize,
+    window_zooms: usize,
+    is_maximized: bool,
     key_down_repeated: bool,
     text_is_alt_code: bool,
     a11y: Option<A11yCallbacks>,
@@ -153,6 +155,8 @@ impl TestWindow {
             external_drag_files: Vec::new(),
             start_external_drag_result: false,
             window_moves: 0,
+            window_zooms: 0,
+            is_maximized: false,
             key_down_repeated: false,
             text_is_alt_code: false,
             a11y: None,
@@ -422,6 +426,16 @@ impl TestWindow {
         self.0.lock().window_moves
     }
 
+    /// Arke: how many times the window asked the platform to zoom it
+    /// ([`Window::zoom_window`]), and whether it is maximized now.
+    pub fn window_zooms(&self) -> usize {
+        self.0.lock().window_zooms
+    }
+
+    pub fn maximized(&self) -> bool {
+        self.0.lock().is_maximized
+    }
+
     pub fn set_start_external_drag_result(&self, result: bool) {
         self.0.lock().start_external_drag_result = result;
     }
@@ -464,7 +478,7 @@ impl PlatformWindow for TestWindow {
     }
 
     fn is_maximized(&self) -> bool {
-        false
+        self.0.lock().is_maximized
     }
 
     fn content_size(&self) -> Size<Pixels> {
@@ -599,7 +613,10 @@ impl PlatformWindow for TestWindow {
     }
 
     fn zoom(&self) {
-        unimplemented!()
+        // Arke: zoom toggles maximized, as on Linux, and is counted for tests.
+        let mut lock = self.0.lock();
+        lock.window_zooms += 1;
+        lock.is_maximized = !lock.is_maximized;
     }
 
     fn toggle_fullscreen(&self) {

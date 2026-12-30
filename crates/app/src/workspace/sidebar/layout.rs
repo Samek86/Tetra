@@ -494,7 +494,6 @@ impl Sidebar {
             .items_center()
             .w(theme::tab_column_width())
             .h_full()
-            .px(theme::s_8())
             .child(super::super::tabmove::area_recorder(
                 layout,
                 super::super::tabmove::AreaPart::ListHead,
@@ -510,7 +509,17 @@ impl Sidebar {
                 let Some(zone) = self.pin_drop_zone() else {
                     // Empty title-row drag area: dragging it moves the window. A right click
                     // on it opens nothing (not a system caption, so Windows shows no menu).
+                    // The side padding is drag area too, at the same width.
                     return d
+                        .child(
+                            super::super::drag_area_quiet(
+                                "tabs-header-lead",
+                                self.workspace.clone(),
+                            )
+                            .flex_none()
+                            .w(theme::s_8())
+                            .h_full(),
+                        )
                         .child(
                             super::super::drag_area_quiet(
                                 "tabs-header-drag",
@@ -526,10 +535,22 @@ impl Sidebar {
                                 d.pl(theme::s_4()).child(crate::brand::title_brand())
                             }),
                         )
-                        .child(super::tabs::tab_search_button(self.workspace.clone()));
+                        .child(super::tabs::tab_search_button(self.workspace.clone()))
+                        .child(
+                            super::super::drag_area_quiet(
+                                "tabs-header-end",
+                                self.workspace.clone(),
+                            )
+                            .flex_none()
+                            .w(theme::s_8())
+                            .h_full(),
+                        );
                 };
-                // Dragging an unpinned tab: the heading turns into the pin zone.
-                d.child(zone.flex_1().min_w_0())
+                // Dragging an unpinned tab: the heading turns into the pin zone, between
+                // the same side padding.
+                d.child(div().flex_none().w(theme::s_8()).h_full())
+                    .child(zone.flex_1().min_w_0())
+                    .child(div().flex_none().w(theme::s_8()).h_full())
             });
         Self::nav_row(
             &self.keys,

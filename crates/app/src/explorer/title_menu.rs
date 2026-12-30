@@ -313,7 +313,7 @@ impl Explorer {
             .w_full()
             .h(theme::h_bar())
             .child(measure_width(cell))
-            .child(self.render_menu(folder, &items, shown, overflow, window, cx))
+            .child(self.render_menu(folder, false, &items, shown, overflow, window, cx))
             .into_any_element()
     }
 
@@ -326,12 +326,15 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let items = current_items(cx);
-        self.render_menu(true, &items, shown, overflow, window, cx)
+        self.render_menu(true, true, &items, shown, overflow, window, cx)
     }
 
+    /// `in_title_row`: the menu sits in the window's title row, whose drag area takes
+    /// the place of the menu's left padding (`explorer/top_bar.rs`).
     fn render_menu(
         &mut self,
         folder: bool,
+        in_title_row: bool,
         items: &[TitleItem],
         shown: usize,
         overflow: bool,
@@ -371,7 +374,7 @@ impl Explorer {
             .flex_none()
             .items_center()
             .h_full()
-            .pl(theme::s_8());
+            .when(!in_title_row, |d| d.pl(theme::s_8()));
         let mut buttons = div().flex().flex_none().items_center().gap(theme::s_4());
         let mut open_group = false;
         let mut drawn = 0usize;

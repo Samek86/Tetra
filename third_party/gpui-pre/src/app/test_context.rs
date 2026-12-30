@@ -1100,6 +1100,16 @@ impl VisualTestContext {
         self.test_window(self.window).window_moves()
     }
 
+    /// Arke: how many times the window asked the platform to zoom it, and whether
+    /// it is maximized now.
+    pub fn window_zooms(&self) -> usize {
+        self.test_window(self.window).window_zooms()
+    }
+
+    pub fn window_maximized(&self) -> bool {
+        self.test_window(self.window).maximized()
+    }
+
     /// Simulates the user resizing the window to the new size.
     pub fn simulate_resize(&self, size: Size<Pixels>) {
         self.simulate_window_resize(self.window, size)

@@ -3,7 +3,7 @@
 //! right-hand one, and every column — vertical tabs included — starts under the row, the
 //! first tab level with the top of the body beside it.
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, point, px, size};
 
 use super::*;
 use crate::settings::{BookmarksBarPlace, Settings, SettingsStore};
@@ -225,6 +225,84 @@ fn dragging_the_empty_title_area_moves_the_window_in_every_bookmarks_placement(
             "dragging the empty title area with the bookmarks bar {place:?} moves the window"
         );
     }
+}
+
+fn double_click(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: MouseButton::Left,
+            click_count,
+        });
+    }
+    settle(cx);
+}
+
+/// A double click on the brand, and on the empty title row beside it, maximizes the
+/// window and then restores it, in every placement of the brand: the tab column's
+/// heading, the full sidebar's brand row, and over the left-hand bookmarks tree.
+/// The empty stretch is the drag area's right end, past the Tetra name.
+#[gpui::test]
+fn double_clicking_the_brand_or_the_empty_title_row_toggles_maximized(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    for (place, empty) in [
+        (None, "tabs-header-drag"),
+        (Some(BookmarksBarPlace::Left), "title-logo"),
+    ] {
+        if let Some(place) = place {
+            change(cx, move |s| {
+                s.show_bookmarks_bar = true;
+                s.bookmarks_bar_place = place;
+                s.bookmarks_bar_width = 300.;
+            });
+        }
+        let mark = bounds(cx, "title-logo-mark").center();
+        let area = bounds(cx, empty);
+        let beside = point(area.right() - px(4.), area.center().y);
+        assert!(!cx.window_maximized(), "starts restored ({empty})");
+        double_click(cx, mark);
+        assert!(cx.window_maximized(), "double click on the logo maximizes");
+        double_click(cx, beside);
+        assert!(
+            !cx.window_maximized(),
+            "double click on the empty title row beside the brand restores ({empty})"
+        );
+        double_click(cx, beside);
+        assert!(
+            cx.window_maximized(),
+            "double click on the empty title row maximizes ({empty})"
+        );
+        double_click(cx, mark);
+        assert!(
+            !cx.window_maximized(),
+            "double click on the logo restores ({empty})"
+        );
+    }
+
+    // The full sidebar's brand row: the brand and the empty stretch after the
+    // navigation buttons.
+    places_sidebar(cx);
+    settle(cx);
+    let mark = bounds(cx, "brand-mark").center();
+    let beside = bounds(cx, "brand").center();
+    double_click(cx, beside);
+    assert!(
+        cx.window_maximized(),
+        "double click on the brand row's empty stretch maximizes"
+    );
+    double_click(cx, mark);
+    assert!(
+        !cx.window_maximized(),
+        "double click on the brand row's logo restores"
+    );
 }
 
 /// The full sidebar's title row starts with the Tetra brand and keeps back, forward,

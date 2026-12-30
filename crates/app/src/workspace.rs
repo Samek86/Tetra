@@ -1017,18 +1017,38 @@ fn drag_area_of(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stat
     drag_area_opening(id, ws, Workspace::open_window_menu)
 }
 
+/// Maximizes the window, or restores it to its previous size when it is maximized:
+/// what a double click on the title bar does. The caption button's restore path,
+/// since `zoom_window` only maximizes on Windows.
+fn toggle_maximized(window: &Window) {
+    if window.is_maximized() {
+        match Explorer::owner_from(window) {
+            Some(hwnd) => crate::platform::sys::restore_window(hwnd),
+            // No native handle to restore by: zoom toggles there.
+            None => window.zoom_window(),
+        }
+    } else {
+        window.zoom_window();
+    }
+}
+
 /// The logo in the title row: it still moves the window, and a right click opens nothing.
 /// Not a `WindowControlArea::Drag` area: that is `HTCAPTION`, and Windows answers a right
 /// click there with its own (empty) system menu no matter what the app does with the event.
-/// The drag is started by hand instead, and a double click still maximizes. Where the
-/// press began is kept on the window (`Workspace::title_drag_press`): the press itself
-/// re-renders (the element's active state), so a position kept in these closures would
-/// be gone before the first move arrives, and the drag would never start.
+/// The drag is started by hand instead, and a double click still maximizes or restores,
+/// as on the system's caption. `zoom_window` alone only maximizes on Windows
+/// (`SW_MAXIMIZE`), so a maximized window is restored the way the caption button does
+/// it. Where the press began is kept on the window (`Workspace::title_drag_press`): the
+/// press itself re-renders (the element's active state), so a position kept in these
+/// closures would be gone before the first move arrives, and the drag would never start.
+/// Occluded, so the empty stretch beside the brand takes the press itself instead of
+/// letting it fall to whatever is drawn under the title row.
 fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
     let down = ws.clone();
     let moved = ws.clone();
     div()
         .id(id)
+        .occlude()
         .on_mouse_down(
             gpui::MouseButton::Left,
             move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
@@ -1067,7 +1087,7 @@ fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::S
             move |e: &gpui::MouseUpEvent, window: &mut Window, cx: &mut App| {
                 let _ = ws.update(cx, |this, _| this.title_drag_press = None);
                 if e.click_count == 2 {
-                    window.zoom_window();
+                    toggle_maximized(window);
                 }
             },
         )
