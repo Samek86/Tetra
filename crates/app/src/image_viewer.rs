@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::thumbs::Thumbnail;
@@ -548,6 +548,9 @@ pub(crate) struct ImageViewerWindow {
     /// Plain-wheel movement not yet worth a whole picture (touchpads send small
     /// amounts); Ctrl+wheel zooms instead and leaves this alone.
     wheel_carry: f32,
+    /// When the last plain-wheel movement arrived; a carry older than a flick is
+    /// dropped, so a touchpad nudge long after another doesn't step a picture.
+    wheel_carry_at: Option<Instant>,
     press: Option<(Point<Pixels>, Point<Pixels>)>,
     stage: Rc<Cell<Bounds<Pixels>>>,
     cache: Cache,
@@ -617,6 +620,7 @@ impl ImageViewerWindow {
             scale: None,
             pan: Point::default(),
             wheel_carry: 0.,
+            wheel_carry_at: None,
             press: None,
             stage: Rc::new(Cell::new(Bounds::new(
                 Point::default(),
@@ -1265,8 +1269,13 @@ impl ImageViewerWindow {
         if self.siblings.len() < 2 || count == 0 {
             return;
         }
-        let len = self.siblings.len() as isize;
-        self.index = (self.index as isize + count).rem_euclid(len) as usize;
+        let len = self.siblings.len().cast_signed();
+        if count % len == 0 {
+            return;
+        }
+        self.index = (self.index.cast_signed() + count)
+            .rem_euclid(len)
+            .cast_unsigned();
         self.thumb_scroll
             .scroll_to_item(strip_scroll_index(self.siblings.len(), self.index));
         self.load_current(cx);
@@ -1826,6 +1835,13 @@ impl ImageViewerWindow {
                             let scale = this.shown_scale() * 1.2f32.powf(notches);
                             this.zoom_at(scale, e.position, cx);
                         } else {
+                            let now = Instant::now();
+                            if this.wheel_carry_at.is_none_or(|at| {
+                                now.duration_since(at) > Duration::from_millis(300)
+                            }) {
+                                this.wheel_carry = 0.;
+                            }
+                            this.wheel_carry_at = Some(now);
                             let count = wheel_steps(&mut this.wheel_carry, notches);
                             this.step_by(count, cx);
                         }

@@ -1067,6 +1067,10 @@ impl PreviewPane {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "each detail row a preview can carry, in order"
+    )]
     pub(super) fn preview_details(&self, preview: &Preview) -> Vec<(String, String)> {
         let shell = &self.services.shell;
         let mut rows = vec![(t!("col.type").to_string(), type_label(&preview.entry))];
@@ -1079,7 +1083,12 @@ impl PreviewPane {
                 rows.push((t!("props.file_description").to_string(), title.to_owned()));
             }
             if let Some(number) = version.version() {
-                rows.push((t!("props.product_version").to_string(), number));
+                let label = if version.product_version.is_some() {
+                    t!("props.product_version")
+                } else {
+                    t!("props.file_version")
+                };
+                rows.push((label.to_string(), number));
             }
             if let Some(company) = &version.company {
                 rows.push((t!("props.company").to_string(), company.clone()));
@@ -1286,9 +1295,9 @@ impl PreviewPane {
                     .into_any_element(),
             ),
             (None, Some(badge)) => Some(super::super::view::cells::with_app_badge(
-                preview_icon(preview, nothing_icon_size()),
+                preview_icon(preview, size),
                 Some(Arc::clone(badge)),
-                nothing_icon_size(),
+                size,
             )),
             (None, None) => None,
         }

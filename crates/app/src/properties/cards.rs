@@ -448,40 +448,38 @@ impl Properties {
     /// The Details card: what a program file says about itself, as Windows' Details tab
     /// has it. Only when the file carries version information.
     pub(super) fn details_card(&self) -> Option<(AnyElement, f32)> {
+        fn row(id: &'static str, label: String, value: Option<&String>) -> Option<CardRow> {
+            value.map(|value| field(label, text_value(id, value.clone()), ROW_H))
+        }
         let version = self.loaded.as_ref().and_then(|l| l.version.as_ref())?;
         let mut rows = Vec::new();
-        fn row(id: &'static str, label: String, value: &Option<String>) -> Option<CardRow> {
-            value
-                .as_ref()
-                .map(|value| field(label, text_value(id, value.clone()), ROW_H))
-        }
         rows.extend(row(
             "props-file-description",
             t!("props.file_description").into_owned(),
-            &version.description,
+            version.description.as_ref(),
         ));
         // The product only when it says something the description doesn't.
         if version.product != version.description {
             rows.extend(row(
                 "props-product-name",
                 t!("props.product_name").into_owned(),
-                &version.product,
+                version.product.as_ref(),
             ));
         }
         rows.extend(row(
             "props-file-version",
             t!("props.file_version").into_owned(),
-            &version.file_version,
+            version.file_version.as_ref(),
         ));
         rows.extend(row(
             "props-product-version",
             t!("props.product_version").into_owned(),
-            &version.product_version,
+            version.product_version.as_ref(),
         ));
         rows.extend(row(
             "props-company",
             t!("props.company").into_owned(),
-            &version.company,
+            version.company.as_ref(),
         ));
         if let Some(arch) = version.architecture {
             rows.push(field(
@@ -495,22 +493,22 @@ impl Properties {
         rows.extend(row(
             "props-original-name",
             t!("props.original_name").into_owned(),
-            &version.original_name,
+            version.original_name.as_ref(),
         ));
         rows.extend(row(
             "props-language",
             t!("props.language").into_owned(),
-            &version.language,
+            version.language.as_ref(),
         ));
         rows.extend(row(
             "props-copyright",
             t!("props.copyright").into_owned(),
-            &version.copyright,
+            version.copyright.as_ref(),
         ));
         rows.extend(row(
             "props-comments",
             t!("props.comments").into_owned(),
-            &version.comments,
+            version.comments.as_ref(),
         ));
         (!rows.is_empty()).then(|| card(Icon::Info, t!("props.details").into_owned(), rows))
     }

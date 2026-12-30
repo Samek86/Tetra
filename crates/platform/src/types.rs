@@ -1321,13 +1321,15 @@ impl VersionInfo {
             (None, Some(file)) => (file, None),
             (None, None) => return None,
         };
-        if other.is_some() {
-            return Some(shown.clone());
-        }
-        // A lone four-part file version ("0.4.10.0") reads as the three parts people quote.
+        // A four-part version ending in ".0" reads as the three parts people quote,
+        // when the other version doesn't say something different with that part
+        // (product "0.4.10.0" with file "0.4.10", or a lone file "0.4.10.0").
         let parts: Vec<&str> = shown.split('.').collect();
         if parts.len() == 4 && parts[3] == "0" {
-            return Some(parts[..3].join("."));
+            let trimmed = parts[..3].join(".");
+            if other.is_none_or(|other| other == trimmed) {
+                return Some(trimmed);
+            }
         }
         Some(shown.clone())
     }
@@ -1511,6 +1513,12 @@ mod tests {
             ..VersionInfo::default()
         };
         assert_eq!(file_only.version().as_deref(), Some("1.2.3"));
+        let product_four = VersionInfo {
+            product_version: Some("0.4.10.0".into()),
+            file_version: Some("0.4.10".into()),
+            ..VersionInfo::default()
+        };
+        assert_eq!(product_four.version().as_deref(), Some("0.4.10"));
         assert!(VersionInfo::default().is_empty());
         assert!(VersionInfo::wanted_for("tetra.EXE"));
         assert!(VersionInfo::wanted_for("a.dll"));

@@ -124,6 +124,7 @@ settings! {
         bookmarks show_bookmarks_bar sidebar_collapsed sidebar_peek sidebar_peek_edge sidebar_follow
         layout_tip_seen font background_image background_opacity ui_scale sidebar_width
         tab_column_width tab_column_collapsed show_folder_tree folder_tree_width
+        basket_bottom_height basket_right_width
         bookmarks_bar_width bookmarks_tree_fixed_open sidebar_split show_hidden show_extensions
         show_thumbnails network_thumbnails sort_descending default_icon_size
         remember_folder_views keep_running open_folders_in_arke win_e_opens_arke single_window
@@ -142,7 +143,7 @@ settings! {
         whats_new_previewed open_with_extra autostart start_menu start_menu_offered
         onboarding_done onboarding_offered;
     lenient:
-        tab_layout tab_strip_place bookmarks_bar_place new_tab last_tab density search_default
+        tab_layout tab_strip_place bookmarks_bar_place basket_place new_tab last_tab density search_default
         theme dark_shade accent tint material text_rendering text_weight copy_path_style start_location sort_by folders
         default_view nav_scope language drag_default update_channel_choice;
     sections:

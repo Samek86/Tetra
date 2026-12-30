@@ -1437,3 +1437,49 @@ fn a_wide_csv_scrolls_sideways_while_code_still_wraps(cx: &mut TestAppContext) {
     assert_eq!(max.0, 0., "{max:?}");
     assert!(max.1 > 0.);
 }
+
+/// The file basket opens where it was last opened: moved to the bottom panel it
+/// shows full width there and reopens there; moved to the right it lists there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 5)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-basket-bottom").is_none());
+    assert!(cx.debug_bounds("file-basket-right").is_none());
+
+    ws.update(cx, |ws, cx| {
+        ws.set_basket_place(crate::settings::BasketPlace::Bottom, cx);
+    });
+    cx.run_until_parked();
+    let bottom = cx.debug_bounds("file-basket-bottom").expect("bottom panel");
+    assert!(cx.debug_bounds("file-basket-right").is_none());
+    // Full width: it starts at the window's left edge, under the sidebar too.
+    assert!(bottom.left() < gpui::px(2.), "{bottom:?}");
+
+    // Opening again closes the panel; opening once more reopens it at the bottom,
+    // because that place is remembered.
+    ws.update(cx, |ws, cx| ws.open_file_basket(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-basket-bottom").is_none());
+    ws.update(cx, |ws, cx| ws.open_file_basket(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-basket-bottom").is_some());
+
+    ws.update(cx, |ws, cx| {
+        ws.set_basket_place(crate::settings::BasketPlace::Right, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-basket-bottom").is_none());
+    let right = cx.debug_bounds("file-basket-right").expect("right panel");
+    assert!(right.size.width > gpui::px(200.), "{right:?}");
+    assert_eq!(
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .basket_place,
+        crate::settings::BasketPlace::Right
+    );
+}

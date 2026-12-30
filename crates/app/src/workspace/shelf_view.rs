@@ -134,13 +134,6 @@ impl Workspace {
         });
     }
 
-    /// The file basket window, and a fresh check of which paths still exist.
-    pub(super) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
-        let fs = Arc::clone(&self.services.fs);
-        ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
-        crate::basket::open(cx.entity().downgrade(), cx);
-    }
-
     /// Shows or hides the items; opening rechecks which ones still exist.
     pub(super) fn toggle_shelf(&mut self, cx: &mut Context<Self>) {
         self.sidebar.update(cx, |s, _| {

@@ -493,6 +493,10 @@ impl Sidebar {
     /// The full sidebar's title segment: the Tetra brand (unless it already starts the title
     /// row over the left-hand bookmarks tree), then back, forward and refresh for the active
     /// pane, window drag area and the sidebar's button.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the title segment left to right, in one chain"
+    )]
     pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
         use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
         let view = self.props.view.clone()?;

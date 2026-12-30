@@ -250,6 +250,21 @@ pub(crate) enum BookmarksBarPlace {
     Right,
 }
 
+/// Where the file basket opens: its own always-on-top window, or a panel inside the Tetra
+/// window. The last place chosen is remembered, so the basket reopens there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BasketPlace {
+    /// A separate always-on-top window (the original basket).
+    #[default]
+    Window,
+    /// A full-width panel along the bottom of the window, under every pane, the favorites,
+    /// the vertical tabs and the status rows. Items show as icons there.
+    Bottom,
+    /// A panel at the window's right edge. Items show as a list there.
+    Right,
+}
+
 /// Where the navigation group (back, forward, refresh, edit layout) is drawn (#707). Not in the
 /// title bar: there it would take the tabs' room, and the sidebar's top row is in that band
 /// already.
@@ -1439,6 +1454,14 @@ pub(crate) struct Settings {
     /// Dragged folder-tree width at 100% scale; 0 is the default (240). Clamped to 140..=480
     /// when applied.
     pub(crate) folder_tree_width: f32,
+    /// Where the file basket opens, remembered from the last place it was opened or moved to.
+    pub(crate) basket_place: BasketPlace,
+    /// Dragged height of the basket's bottom panel at 100% scale; 0 is the default (180).
+    /// Clamped to 96..=480 when applied.
+    pub(crate) basket_bottom_height: f32,
+    /// Dragged width of the basket's right panel at 100% scale; 0 is the default (320).
+    /// Clamped to 220..=560 when applied.
+    pub(crate) basket_right_width: f32,
     /// Height of the sidebar's places (favorites, This PC, Network) above the tabs, dragged on
     /// the line between them, at 100% scale; 0 shares the room by itself (the tabs give way first).
     pub(crate) sidebar_split: f32,
@@ -1764,6 +1787,9 @@ impl Default for Settings {
             tab_column_collapsed: false,
             show_folder_tree: false,
             folder_tree_width: 0.,
+            basket_place: BasketPlace::default(),
+            basket_bottom_height: 0.,
+            basket_right_width: 0.,
             sidebar_split: 0.,
             show_hidden: false,
             start_location: StartLocation::default(),
@@ -7048,6 +7074,30 @@ mod tests {
         let back: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(back.bookmarks_bar_place, BookmarksBarPlace::Left);
         assert!((back.bookmarks_bar_width - 300.).abs() < 1e-3);
+    }
+
+    /// The file basket opens in its own window at the default panel sizes until the
+    /// user moves it into a panel or drags a panel's edge.
+    #[test]
+    fn the_basket_place_round_trips() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.basket_place, BasketPlace::Window);
+        assert_eq!(old.basket_bottom_height, 0.);
+        assert_eq!(old.basket_right_width, 0.);
+        let settings = Settings {
+            basket_place: BasketPlace::Bottom,
+            basket_bottom_height: 240.,
+            basket_right_width: 400.,
+            ..Settings::default()
+        };
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["basket_place"], "bottom");
+        assert_eq!(saved["basket_bottom_height"], 240.);
+        assert_eq!(saved["basket_right_width"], 400.);
+        let back: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(back.basket_place, BasketPlace::Bottom);
+        assert!((back.basket_bottom_height - 240.).abs() < 1e-3);
+        assert!((back.basket_right_width - 400.).abs() < 1e-3);
     }
 
     /// Hidden This PC folders are absent until the user hides one, then round-trip.

@@ -138,7 +138,7 @@ impl Workspace {
             Target::SettingsOpenFiles => self.open_open_files(window, cx),
             Target::CommandPalette => self.open_command_palette(&OpenCommandPalette, window, cx),
             Target::Home => self.open_home(false, window, cx),
-            Target::Basket => self.open_file_basket(cx),
+            Target::Basket => self.show_file_basket(cx),
             Target::Watch => self.open_watch(cx),
             Target::Onboarding => self.open_welcome(true, None, window, cx),
             Target::SplitDropTint => self.open_split_drop_tint(window, cx),

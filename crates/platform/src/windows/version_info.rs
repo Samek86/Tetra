@@ -44,16 +44,42 @@ pub fn version_info(path: &Path) -> Option<VersionInfo> {
     (!info.is_empty()).then_some(info)
 }
 
-/// One string from the resource, cleaned: trimmed, control characters dropped, capped.
+/// One string from the resource, cleaned: trimmed, control and format characters
+/// dropped (a bidi override in a description must not reorder what is shown), capped.
 fn clean(text: &str) -> Option<String> {
     let text: String = text
         .trim_end_matches('\0')
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !c.is_control() && !is_format(*c))
         .take(MAX_TEXT)
         .collect();
     let text = text.trim().to_owned();
     (!text.is_empty()).then_some(text)
+}
+
+/// Unicode format characters (category Cf, the ones that can hide or reorder text).
+fn is_format(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}'
+        | '\u{2066}'..='\u{206F}' | '\u{FEFF}')
+}
+
+/// `path` as a verbatim (`\\?\`) path, so a program deeper than MAX_PATH still
+/// reads; a path already verbatim, or not absolute, is left as it is.
+fn verbatim(path: &Path) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    if text.starts_with(r"\\?\") {
+        return path.to_path_buf();
+    }
+    if let Some(rest) = text.strip_prefix(r"\\") {
+        return std::path::PathBuf::from(format!(r"\\?\UNC\{rest}"));
+    }
+    let bytes = text.as_bytes();
+    if bytes.len() >= 3 && bytes[1] == b':' && (bytes[2] == b'\\' || bytes[2] == b'/') {
+        return std::path::PathBuf::from(format!(r"\\?\{}", text.replace('/', "\\")));
+    }
+    path.to_path_buf()
 }
 
 /// The resource's strings, read in the first language it declares, else US English: the
@@ -66,7 +92,7 @@ fn resource_strings(
     Option<(String, String)>,
     impl Fn(&str) -> Option<String>,
 )> {
-    let name: Vec<u16> = wide(path);
+    let name: Vec<u16> = wide(verbatim(path));
     // SAFETY: name is NUL-terminated and valid for the call.
     let size = unsafe { GetFileVersionInfoSizeW(PCWSTR(name.as_ptr()), None) };
     if size == 0 || size > MAX_RESOURCE {
@@ -117,12 +143,20 @@ fn resource_strings(
                 .collect(),
         )
     };
-    // Pairs of (language, code page), each a u16.
-    let (language, block) = query(r"\VarFileInfo\Translation")
-        .filter(|pair| pair.len() >= 2)
-        .map_or((0x0409, "040904B0".to_owned()), |pair| {
-            (pair[0], format!("{:04X}{:04X}", pair[0], pair[1]))
-        });
+    // Pairs of (language, code page), each a u16. Every declared block is tried, then
+    // the common ones: files whose Translation disagrees with their StringFileInfo
+    // block are common, and their strings are still there under another name.
+    let pairs = query(r"\VarFileInfo\Translation").unwrap_or_default();
+    let language = pairs.first().copied().unwrap_or(0x0409);
+    let mut blocks: Vec<String> = pairs
+        .chunks_exact(2)
+        .map(|pair| format!("{:04X}{:04X}", pair[0], pair[1]))
+        .collect();
+    for common in ["040904B0", "040904E4", "000004B0"] {
+        if !blocks.iter().any(|block| block == common) {
+            blocks.push(common.to_owned());
+        }
+    }
     // VS_FIXEDFILEINFO: signature, then file version MS/LS and product version MS/LS at
     // u32 offsets 2..6 (each MS is major<<16|minor).
     let fixed = query("\\").and_then(|units| {
@@ -139,8 +173,10 @@ fn resource_strings(
         Some((version(word(2)?, word(3)?), version(word(4)?, word(5)?)))
     });
     let get = move |key: &str| {
-        let chars = query(&format!(r"\StringFileInfo\{block}\{key}"))?;
-        clean(&String::from_utf16_lossy(&chars))
+        blocks.iter().find_map(|block| {
+            let chars = query(&format!(r"\StringFileInfo\{block}\{key}"))?;
+            clean(&String::from_utf16_lossy(&chars))
+        })
     };
     Some((language, fixed, get))
 }
@@ -207,6 +243,7 @@ mod tests {
     fn strings_are_cleaned_and_capped() {
         assert_eq!(clean("  Tetra\0\0"), Some("Tetra".to_owned()));
         assert_eq!(clean("a\u{7}b\nc"), Some("abc".to_owned()));
+        assert_eq!(clean("a\u{202E}b\u{200B}c"), Some("abc".to_owned()));
         assert_eq!(clean("   "), None);
         assert_eq!(clean(&"x".repeat(300)).map(|s| s.len()), Some(MAX_TEXT));
     }

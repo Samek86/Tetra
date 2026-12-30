@@ -151,8 +151,22 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::focus_prev_region))
             .on_action(cx.listener(Self::focus_next_stop))
             .on_action(cx.listener(Self::focus_prev_stop))
-            .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, cx| {
                 this.peek_pointer_moved(e, cx);
+                // A press on a narrow title-row spacer leaves it with the first move;
+                // the window still hears the move here and starts the drag.
+                if let Some(start) = this.title_drag_press {
+                    if e.pressed_button != Some(gpui::MouseButton::Left) {
+                        this.title_drag_press = None;
+                    } else {
+                        let delta = e.position - start;
+                        let threshold = cx.drag_threshold();
+                        if delta.x.abs() > threshold.width || delta.y.abs() > threshold.height {
+                            this.title_drag_press = None;
+                            window.start_window_move();
+                        }
+                    }
+                }
             }))
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::open_command_palette))
@@ -509,6 +523,8 @@ impl Workspace {
         if bookmarks_place == BookmarksBarPlace::Right {
             columns = columns.children(bookmarks_tree.take());
         }
+        // The file basket's right panel is the window's outermost right column.
+        columns = columns.children(self.render_basket_right(cx));
         // The resize edges are over the columns, so they start under the title row with them.
         let columns = columns
             .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
@@ -527,6 +543,9 @@ impl Workspace {
             .min_h_0()
             .child(title)
             .child(columns)
+            // The file basket's bottom panel: full width under every column and pane,
+            // the favorites, the vertical tabs and the status rows included.
+            .children(self.render_basket_bottom(cx))
             .into_any_element()
     }
 

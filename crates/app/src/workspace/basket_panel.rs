@@ -1,0 +1,709 @@
+//! The file basket as a panel inside the Tetra window: along the bottom, full width
+//! under every pane, the favorites, the vertical tabs and the status rows, or at the
+//! right edge. The bottom panel shows items as icons (its height is small); the right
+//! panel shows them as a list, like the separate basket window (`basket.rs`).
+//!
+//! Which place the basket opens in is remembered (`Settings::basket_place`): the panel
+//! header and the basket window both offer Window / Bottom / Right, and the next open
+//! goes to the place last chosen. Each panel's size is dragged on its edge and
+//! remembered too.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use arke_core::filetype::{FileKind, kind_for_extension};
+use gpui::{
+    AnyElement, Context, MouseButton, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px,
+    svg,
+};
+
+use super::Workspace;
+use crate::a11y::A11yExt as _;
+use crate::assets::Icon;
+use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
+use crate::explorer::{
+    DragPreview, DraggedFiles, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
+};
+use crate::folder_views::folder_key;
+use crate::settings::{BasketPlace, SettingsStore};
+use crate::shelf::{ShelfItem, ShelfStore};
+use crate::splitter::{DragEnd, Splitter};
+use crate::theme;
+
+const BOTTOM_DEFAULT: f32 = 180.;
+const BOTTOM_MIN: f32 = 96.;
+const BOTTOM_MAX: f32 = 480.;
+const RIGHT_DEFAULT: f32 = 320.;
+const RIGHT_MIN: f32 = 220.;
+const RIGHT_MAX: f32 = 560.;
+
+impl Workspace {
+    /// Where the basket opens, as remembered.
+    pub(crate) fn basket_place(cx: &gpui::App) -> BasketPlace {
+        SettingsStore::try_global(cx).map_or(BasketPlace::Window, |store| {
+            store.read(cx).settings.basket_place
+        })
+    }
+
+    /// Opens the basket where it was last opened, or closes its panel if it is open
+    /// there. The separate window is brought forward instead of closing: it is always
+    /// on top, so a second open means "show me", not "go away".
+    pub(super) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
+        match Self::basket_place(cx) {
+            BasketPlace::Window => self.show_file_basket(cx),
+            BasketPlace::Bottom | BasketPlace::Right => {
+                if self.basket_panel_open {
+                    self.basket_panel_open = false;
+                    cx.notify();
+                } else {
+                    self.show_file_basket(cx);
+                }
+            }
+        }
+    }
+
+    /// Shows the basket in its remembered place, without toggling it away: adding
+    /// files to it lands here, and the panel must not vanish under the user.
+    pub(super) fn show_file_basket(&mut self, cx: &mut Context<Self>) {
+        let fs = Arc::clone(&self.services.fs);
+        ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
+        match Self::basket_place(cx) {
+            BasketPlace::Window => {
+                self.basket_panel_open = false;
+                crate::basket::open(cx.entity().downgrade(), cx);
+            }
+            BasketPlace::Bottom | BasketPlace::Right => {
+                crate::basket::close(cx);
+                self.basket_panel_open = true;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Moves the basket to `place`, remembers it, and shows it there.
+    pub(crate) fn set_basket_place(&mut self, place: BasketPlace, cx: &mut Context<Self>) {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.basket_place = place, cx);
+        });
+        self.show_file_basket(cx);
+    }
+
+    fn basket_size(&self, place: BasketPlace, cx: &gpui::App) -> f32 {
+        if let Some(live) = self.basket_live_size {
+            return live;
+        }
+        let settings = SettingsStore::try_global(cx).map(|store| {
+            let settings = &store.read(cx).settings;
+            (settings.basket_bottom_height, settings.basket_right_width)
+        });
+        let (bottom, right) = settings.unwrap_or((0., 0.));
+        match place {
+            BasketPlace::Bottom => {
+                if bottom > 0. {
+                    bottom.clamp(BOTTOM_MIN, BOTTOM_MAX)
+                } else {
+                    BOTTOM_DEFAULT
+                }
+            }
+            BasketPlace::Right => {
+                if right > 0. {
+                    right.clamp(RIGHT_MIN, RIGHT_MAX)
+                } else {
+                    RIGHT_DEFAULT
+                }
+            }
+            BasketPlace::Window => 0.,
+        }
+    }
+
+    fn finish_basket_drag(&mut self, place: BasketPlace, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.dividers.basket) {
+            return;
+        }
+        if let Some(size) = self.basket_live_size.take() {
+            SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(
+                    |settings| match place {
+                        BasketPlace::Bottom => settings.basket_bottom_height = size,
+                        BasketPlace::Right => settings.basket_right_width = size,
+                        BasketPlace::Window => {}
+                    },
+                    cx,
+                );
+            });
+        }
+        cx.notify();
+    }
+
+    /// The basket along the window's bottom, full width. `None` while it is closed or
+    /// remembered elsewhere.
+    pub(super) fn render_basket_bottom(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.basket_panel_open || Self::basket_place(cx) != BasketPlace::Bottom {
+            return None;
+        }
+        let height = theme::scaled_px(self.basket_size(BasketPlace::Bottom, cx));
+        let edge = Splitter::new("basket-bottom-edge", gpui::CursorStyle::ResizeRow)
+            .dragging(self.dividers.basket)
+            .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.dividers.basket = true;
+                cx.notify();
+            }))
+            .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.basket_live_size = None;
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(|settings| settings.basket_bottom_height = 0., cx);
+                });
+                cx.notify();
+            }))
+            .on_drag(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
+                let base = (f32::from(window.viewport_size().height) - f32::from(e.position.y))
+                    * 100.
+                    / theme::scale_pct() as f32;
+                this.basket_live_size = Some(base.clamp(BOTTOM_MIN, BOTTOM_MAX));
+                cx.notify();
+            }))
+            .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
+                this.finish_basket_drag(BasketPlace::Bottom, cx);
+            }))
+            .render(
+                div().absolute().top(px(-4.)).left_0().right_0().h(px(8.)),
+                div().w_full().h(px(2.)).my_auto(),
+            )
+            .into_any_element();
+        Some(
+            div()
+                .relative()
+                .flex_none()
+                .w_full()
+                .h(height)
+                .child(self.render_basket_panel(BasketPlace::Bottom, cx))
+                .child(edge)
+                .into_any_element(),
+        )
+    }
+
+    /// The basket at the window's right edge. `None` while it is closed or remembered
+    /// elsewhere.
+    pub(super) fn render_basket_right(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.basket_panel_open || Self::basket_place(cx) != BasketPlace::Right {
+            return None;
+        }
+        let width = theme::scaled_px(self.basket_size(BasketPlace::Right, cx));
+        let edge = Splitter::new("basket-right-edge", gpui::CursorStyle::ResizeColumn)
+            .dragging(self.dividers.basket)
+            .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.dividers.basket = true;
+                cx.notify();
+            }))
+            .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.basket_live_size = None;
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(|settings| settings.basket_right_width = 0., cx);
+                });
+                cx.notify();
+            }))
+            .on_drag(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
+                let base = (f32::from(window.viewport_size().width) - f32::from(e.position.x))
+                    * 100.
+                    / theme::scale_pct() as f32;
+                this.basket_live_size = Some(base.clamp(RIGHT_MIN, RIGHT_MAX));
+                cx.notify();
+            }))
+            .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
+                this.finish_basket_drag(BasketPlace::Right, cx);
+            }))
+            .render(
+                div().absolute().top_0().bottom_0().left(px(-4.)).w(px(8.)),
+                div().h_full().w(px(2.)).mx_auto(),
+            )
+            .into_any_element();
+        Some(
+            div()
+                .relative()
+                .flex_none()
+                .h_full()
+                .w(width)
+                .child(self.render_basket_panel(BasketPlace::Right, cx))
+                .child(edge)
+                .into_any_element(),
+        )
+    }
+
+    fn render_basket_panel(&self, place: BasketPlace, cx: &mut Context<Self>) -> AnyElement {
+        let items: Vec<ShelfItem> = ShelfStore::global(cx).read(cx).shelf().items().to_vec();
+        let count = items.iter().filter(|item| !item.missing).count();
+        let body = match place {
+            BasketPlace::Bottom => self.basket_tiles(items, cx),
+            BasketPlace::Right => self.basket_rows(items, cx),
+            BasketPlace::Window => div().into_any_element(),
+        };
+        div()
+            .id(match place {
+                BasketPlace::Bottom => "file-basket-bottom",
+                _ => "file-basket-right",
+            })
+            .debug_selector(|| {
+                match place {
+                    BasketPlace::Bottom => "file-basket-bottom",
+                    _ => "file-basket-right",
+                }
+                .to_owned()
+            })
+            .a11y_lazy(gpui::Role::Region, || t!("basket.title").into_owned())
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme::frame())
+            .border_color(theme::line())
+            .when(place == BasketPlace::Bottom, |d| d.border_t_1())
+            .when(place == BasketPlace::Right, |d| d.border_l_1())
+            .text_size(theme::fs_13())
+            .text_color(theme::text())
+            .child(self.basket_header(place, count, cx))
+            .child(body)
+            .child(self.basket_footer(count, cx))
+            .drop_target(Workspace::shelf_drop_place(
+                match place {
+                    BasketPlace::Bottom => "file-basket-bottom",
+                    _ => "file-basket-right",
+                },
+                cx.entity().downgrade(),
+            ))
+            .into_any_element()
+    }
+
+    fn basket_header(
+        &self,
+        place: BasketPlace,
+        count: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let place_button =
+            |id: &'static str, label: String, target: BasketPlace, cx: &mut Context<Self>| {
+                Button::new(id, label)
+                    .size(ButtonSize::Small)
+                    .variant(if target == place {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Subtle
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if target != place {
+                            this.set_basket_place(target, cx);
+                        }
+                    }))
+                    .into_any_element()
+            };
+        div()
+            .flex_none()
+            .h(theme::s_20() + theme::s_16())
+            .px(theme::s_12())
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .child(
+                svg()
+                    .path(Icon::Shelf.path())
+                    .size(theme::icon())
+                    .flex_none()
+                    .text_color(theme::text_muted()),
+            )
+            .child(
+                div()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(t!("basket.title").into_owned()),
+            )
+            .child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(t!("basket.count", count = count).into_owned()),
+            )
+            .child(div().flex_1())
+            .child(place_button(
+                "basket-place-window",
+                t!("basket.place_window").into_owned(),
+                BasketPlace::Window,
+                cx,
+            ))
+            .child(place_button(
+                "basket-place-bottom",
+                t!("basket.place_bottom").into_owned(),
+                BasketPlace::Bottom,
+                cx,
+            ))
+            .child(place_button(
+                "basket-place-right",
+                t!("basket.place_right").into_owned(),
+                BasketPlace::Right,
+                cx,
+            ))
+            .child(
+                IconButton::new("basket-panel-close", Icon::Close, t!("basket.close"))
+                    .size(IconButtonSize::Small)
+                    .quiet()
+                    .into_div()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.basket_panel_open = false;
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn basket_footer(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
+        let has_pick = ShelfStore::global(cx)
+            .read(cx)
+            .shelf()
+            .items()
+            .iter()
+            .any(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)));
+        div()
+            .flex_none()
+            .px(theme::s_12())
+            .py(theme::s_8())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_8())
+            .border_t_1()
+            .border_color(theme::line())
+            .child(self.basket_action(
+                "basket-panel-reveal",
+                t!("basket.reveal").into_owned(),
+                !has_pick,
+                cx,
+                |this, window, cx| {
+                    let path = ShelfStore::global(cx)
+                        .read(cx)
+                        .shelf()
+                        .items()
+                        .iter()
+                        .find(|item| this.basket_selected.contains(&folder_key(&item.path)))
+                        .map(|item| item.path.clone());
+                    if let Some(path) = path {
+                        this.reveal_from_shelf(path, window, cx);
+                    }
+                },
+            ))
+            .child(self.basket_action(
+                "basket-panel-copy",
+                t!("shelf.copy_here").into_owned(),
+                count == 0,
+                cx,
+                |this, _, cx| {
+                    let paths = this.basket_chosen(cx);
+                    this.basket_transfer(paths, false, cx);
+                },
+            ))
+            .child(self.basket_action(
+                "basket-panel-move",
+                t!("shelf.move_here").into_owned(),
+                count == 0,
+                cx,
+                |this, _, cx| {
+                    let paths = this.basket_chosen(cx);
+                    this.basket_transfer(paths, true, cx);
+                },
+            ))
+            .child(div().flex_1())
+            .child(self.basket_action(
+                "basket-panel-clear",
+                t!("shelf.clear").into_owned(),
+                count == 0,
+                cx,
+                |this, _, cx| {
+                    this.basket_selected.clear();
+                    ShelfStore::global(cx).update(cx, ShelfStore::clear);
+                    cx.notify();
+                },
+            ))
+            .into_any_element()
+    }
+
+    fn basket_action(
+        &self,
+        id: &'static str,
+        label: String,
+        disabled: bool,
+        cx: &mut Context<Self>,
+        run: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> AnyElement {
+        Button::new(id, label)
+            .size(ButtonSize::Small)
+            .variant(ButtonVariant::Standard)
+            .disabled(disabled)
+            .key_stop()
+            .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
+            .into_any_element()
+    }
+
+    /// The picked item, or every item still there when none is picked (as in the
+    /// basket window).
+    fn basket_chosen(&self, cx: &gpui::App) -> Vec<PathBuf> {
+        let items = ShelfStore::global(cx).read(cx).shelf().items().to_vec();
+        let picked: Vec<PathBuf> = items
+            .iter()
+            .filter(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)))
+            .map(|item| item.path.clone())
+            .collect();
+        if picked.is_empty() {
+            items
+                .into_iter()
+                .filter(|item| !item.missing)
+                .map(|item| item.path)
+                .collect()
+        } else {
+            picked
+        }
+    }
+
+    fn basket_pick(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.basket_selected.contains(&key) && self.basket_selected.len() == 1 {
+            self.basket_selected.clear();
+        } else {
+            self.basket_selected.clear();
+            self.basket_selected.insert(key);
+        }
+        cx.notify();
+    }
+
+    fn basket_drag(&self, item: &ShelfItem, cx: &gpui::App) -> Option<DraggedFiles> {
+        if item.missing {
+            return None;
+        }
+        let _ = cx;
+        Some(DraggedFiles::from_shelf(
+            self.active_view().downgrade(),
+            ShelfDrag {
+                paths: Arc::new(vec![item.path.clone()]),
+                kind: if item.is_dir {
+                    FileKind::Folder
+                } else {
+                    item.path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map_or(FileKind::Other, |e| {
+                            kind_for_extension(&e.to_ascii_lowercase())
+                        })
+                },
+            },
+        ))
+    }
+
+    /// Bottom panel: one row of icon tiles, scrolling sideways.
+    fn basket_tiles(&self, items: Vec<ShelfItem>, cx: &mut Context<Self>) -> AnyElement {
+        if items.is_empty() {
+            return div()
+                .flex_1()
+                .px(theme::s_16())
+                .flex()
+                .items_center()
+                .text_color(theme::text_muted())
+                .child(t!("basket.empty").into_owned())
+                .into_any_element();
+        }
+        div()
+            .id("basket-panel-tiles")
+            .flex_1()
+            .min_h_0()
+            .overflow_x_scroll()
+            .px(theme::s_12())
+            .py(theme::s_8())
+            .flex()
+            .items_start()
+            .gap(theme::s_8())
+            .children(items.into_iter().map(|item| self.basket_tile(item, cx)))
+            .into_any_element()
+    }
+
+    fn basket_tile(&self, item: ShelfItem, cx: &mut Context<Self>) -> AnyElement {
+        let key = folder_key(&item.path);
+        let on = self.basket_selected.contains(&key);
+        let name = item_name(&item);
+        let missing = item.missing;
+        let path = item.path.clone();
+        let pick_key = key.clone();
+        let tile = div()
+            .id(format!("basket-tile-{key}"))
+            .relative()
+            .flex_none()
+            .w(theme::scaled_px(88.))
+            .px(theme::s_8())
+            .py(theme::s_8())
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(theme::s_4())
+            .rounded(theme::r_8())
+            .bg(if on {
+                theme::signal_wash()
+            } else {
+                theme::paper()
+            })
+            .cursor_pointer()
+            .when(missing, |d| d.opacity(0.5))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| this.basket_pick(pick_key.clone(), cx)),
+            )
+            .child(item_visual(&item, theme::scaled_px(36.)))
+            .child(
+                div()
+                    .w_full()
+                    .text_center()
+                    .truncate()
+                    .text_size(theme::fs_12())
+                    .when(missing, gpui::Styled::line_through)
+                    .child(name),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .child(self.basket_remove(path, cx)),
+            );
+        match self.basket_drag(&item, cx) {
+            Some(dragged) => tile
+                .on_drag(dragged, |dragged, grab, _, cx| {
+                    let preview = DragPreview::start(dragged, grab, cx);
+                    cx.new(|_| preview)
+                })
+                .into_any_element(),
+            None => tile.into_any_element(),
+        }
+    }
+
+    /// Right panel: the list, as in the basket window.
+    fn basket_rows(&self, items: Vec<ShelfItem>, cx: &mut Context<Self>) -> AnyElement {
+        if items.is_empty() {
+            return div()
+                .flex_1()
+                .px(theme::s_16())
+                .flex()
+                .items_center()
+                .text_color(theme::text_muted())
+                .child(t!("basket.empty").into_owned())
+                .into_any_element();
+        }
+        div()
+            .id("basket-panel-rows")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(theme::s_8())
+            .py(theme::s_8())
+            .flex()
+            .flex_col()
+            .gap(theme::s_4())
+            .children(items.into_iter().map(|item| self.basket_row(item, cx)))
+            .into_any_element()
+    }
+
+    fn basket_row(&self, item: ShelfItem, cx: &mut Context<Self>) -> AnyElement {
+        let key = folder_key(&item.path);
+        let on = self.basket_selected.contains(&key);
+        let name = item_name(&item);
+        let parent = item
+            .path
+            .parent()
+            .map_or_default(|p| p.display().to_string());
+        let missing = item.missing;
+        let path = item.path.clone();
+        let pick_key = key.clone();
+        let row = div()
+            .id(format!("basket-row-{key}"))
+            .px(theme::s_8())
+            .h(theme::s_20() + theme::s_24())
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .rounded(theme::r_8())
+            .bg(if on {
+                theme::signal_wash()
+            } else {
+                theme::paper()
+            })
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| this.basket_pick(pick_key.clone(), cx)),
+            )
+            .child(item_visual(&item, theme::icon()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .gap(theme::s_2())
+                    .line_height(gpui::relative(1.2))
+                    .child(
+                        div()
+                            .truncate()
+                            .when(missing, gpui::Styled::line_through)
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(theme::fs_12())
+                            .text_color(theme::text_subtle())
+                            .child(if missing {
+                                t!("basket.missing").into_owned()
+                            } else {
+                                parent
+                            }),
+                    ),
+            )
+            .child(self.basket_remove(path, cx));
+        match self.basket_drag(&item, cx) {
+            Some(dragged) => row
+                .on_drag(dragged, |dragged, grab, _, cx| {
+                    let preview = DragPreview::start(dragged, grab, cx);
+                    cx.new(|_| preview)
+                })
+                .into_any_element(),
+            None => row.into_any_element(),
+        }
+    }
+
+    fn basket_remove(&self, path: PathBuf, cx: &mut Context<Self>) -> AnyElement {
+        IconButton::new(
+            format!("basket-panel-remove-{}", folder_key(&path)),
+            Icon::Close,
+            t!("basket.remove"),
+        )
+        .size(IconButtonSize::Small)
+        .quiet()
+        .into_div()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.basket_selected.remove(&folder_key(&path));
+                ShelfStore::global(cx).update(cx, |store, cx| store.remove(&path, cx));
+                cx.notify();
+            }),
+        )
+        .into_any_element()
+    }
+}
+
+fn item_name(item: &ShelfItem) -> String {
+    item.path.file_name().map_or_else(
+        || item.path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+fn item_visual(item: &ShelfItem, size: gpui::Pixels) -> AnyElement {
+    if item.is_dir {
+        kind_icon(FileKind::Folder, size)
+    } else {
+        path_icon(&item.path, size)
+    }
+}

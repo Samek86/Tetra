@@ -113,6 +113,7 @@ impl Render for BasketWindow {
             .text_size(theme::fs_13())
             .text_color(theme::text())
             .child(title_bar(window))
+            .child(place_row(cx))
             .child(hint())
             .child(list(items, &self.selected, cx))
             .child(footer(count, cx));
@@ -215,6 +216,67 @@ fn title_bar(window: &Window) -> gpui::AnyElement {
         )
         .child(div().pr(theme::s_8()).child(caption_buttons(window)))
         .into_any_element()
+}
+
+/// Window / Bottom / Right: where the basket opens next time. Picking a panel moves
+/// the basket into the Tetra window and closes this one.
+fn place_row(cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
+    let button = |id: &'static str,
+                  label: String,
+                  place: crate::settings::BasketPlace,
+                  cx: &mut Context<BasketWindow>| {
+        Button::new(id, label)
+            .size(ButtonSize::Small)
+            .variant(if place == crate::settings::BasketPlace::Window {
+                ButtonVariant::Primary
+            } else {
+                ButtonVariant::Subtle
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if place == crate::settings::BasketPlace::Window {
+                    return;
+                }
+                if let Some(host) = &this.host {
+                    let _ = host.update(cx, |workspace, _, cx| {
+                        workspace.set_basket_place(place, cx);
+                    });
+                }
+            }))
+            .into_any_element()
+    };
+    div()
+        .px(theme::s_16())
+        .pb(theme::s_8())
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .child(button(
+            "basket-place-window",
+            t!("basket.place_window").into_owned(),
+            crate::settings::BasketPlace::Window,
+            cx,
+        ))
+        .child(button(
+            "basket-place-bottom",
+            t!("basket.place_bottom").into_owned(),
+            crate::settings::BasketPlace::Bottom,
+            cx,
+        ))
+        .child(button(
+            "basket-place-right",
+            t!("basket.place_right").into_owned(),
+            crate::settings::BasketPlace::Right,
+            cx,
+        ))
+        .into_any_element()
+}
+
+/// Closes the separate basket window, if it is open (the basket moved into a panel).
+pub(crate) fn close(cx: &mut App) {
+    if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0) {
+        let _ = open.update(cx, |_, window, _| window.remove_window());
+        cx.update_global::<OpenBasket, _>(|slot, _| slot.0 = None);
+    }
 }
 
 fn hint() -> gpui::AnyElement {

@@ -4838,6 +4838,54 @@ basket.count:
   fr: '%{count} prêts'
   ko: '%{count}개'
   th: พร้อม %{count} รายการ
+basket.place_window:
+  en: Window
+  zh-TW: 視窗
+  zh-CN: 窗口
+  de: Fenster
+  es: Ventana
+  pt-BR: Janela
+  ja: ウィンドウ
+  ru: Окно
+  fr: Fenêtre
+  ko: 창
+  th: หน้าต่าง
+basket.place_bottom:
+  en: Bottom
+  zh-TW: 下方
+  zh-CN: 下方
+  de: Unten
+  es: Abajo
+  pt-BR: Embaixo
+  ja: 下
+  ru: Снизу
+  fr: En bas
+  ko: 아래
+  th: ด้านล่าง
+basket.place_right:
+  en: Right
+  zh-TW: 右側
+  zh-CN: 右侧
+  de: Rechts
+  es: Derecha
+  pt-BR: Direita
+  ja: 右
+  ru: Справа
+  fr: À droite
+  ko: 오른쪽
+  th: ด้านขวา
+basket.close:
+  en: Close file basket
+  zh-TW: 關閉檔案籃
+  zh-CN: 关闭文件篮
+  de: Dateikorb schließen
+  es: Cerrar la cesta de archivos
+  pt-BR: Fechar a cesta de arquivos
+  ja: ファイルかごを閉じる
+  ru: Закрыть корзину файлов
+  fr: Fermer le panier
+  ko: 파일 바구니 닫기
+  th: ปิดตะกร้าไฟล์
 shelf.tip:
   en: "Collect files from different folders here, then copy or move them together. Drop files here"
   zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡"

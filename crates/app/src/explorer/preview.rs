@@ -573,7 +573,7 @@ impl Explorer {
     fn preview_icon(&mut self, cx: &mut Context<Self>) -> PreviewIcon {
         // Quick Look's info card draws the same icon, larger, so it is asked for while
         // Quick Look is open too, even when the side preview itself is folded away.
-        if !self.quick_look.open && !(self.preview_shown() || self.hosts_shared_preview()) {
+        if !(self.quick_look.open || self.preview_shown() || self.hosts_shared_preview()) {
             return PreviewIcon::default();
         }
         let Some((path, entry)) = self

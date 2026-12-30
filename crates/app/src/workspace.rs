@@ -27,6 +27,7 @@ use crate::settings::{SettingsStore, TabLayout};
 use crate::theme::{self, UiFont as _};
 
 mod arrange;
+mod basket_panel;
 mod bookmark_manager;
 mod bookmarks_bar;
 #[cfg(debug_assertions)]
@@ -434,6 +435,9 @@ pub(crate) struct Dividers {
     pub(crate) folder_tree: bool,
     /// Dragging the bookmarks tree column's outer edge.
     pub(crate) bookmarks_bar: bool,
+    /// Dragging the file basket panel's edge (its top edge at the bottom, its left edge
+    /// on the right).
+    pub(crate) basket: bool,
     /// Dragging a vertical divider between two columns.
     panes: bool,
     /// Dragging a horizontal divider between two rows of one column.
@@ -494,6 +498,14 @@ pub(crate) struct Workspace {
     sidebar: Entity<sidebar::Sidebar>,
     /// The bookmarks bar's menus and edit box (`bookmarks_bar.rs`).
     bookmarks: bookmarks_bar::BookmarksUi,
+    /// The file basket panel inside this window (`basket_panel.rs`): whether it is open
+    /// (only while its remembered place is a panel) and the item picked in it, if any.
+    /// The separate basket window keeps its own pick.
+    basket_panel_open: bool,
+    basket_selected: std::collections::HashSet<String>,
+    /// The basket panel's size while its edge is dragged (height at the bottom, width on
+    /// the right, at 100% scale); saved to the settings when the drag ends.
+    basket_live_size: Option<f32>,
     /// The window's small menu while open: a heading's or a bar's, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).
     menu: Option<sidebar::SidebarMenu>,
@@ -791,6 +803,9 @@ impl Workspace {
             active: 0,
             sidebar,
             bookmarks: bookmarks_bar::BookmarksUi::default(),
+            basket_panel_open: false,
+            basket_selected: std::collections::HashSet::new(),
+            basket_live_size: None,
             menu: None,
             sub_menu: None,
             place_menu: None,
