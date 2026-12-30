@@ -935,10 +935,7 @@ impl PreviewPane {
             .map_or_else(|| t!("preview.no_preview").into_owned(), str::to_owned);
         let mut rows: Vec<(String, String)> = Vec::new();
         if let Some(number) = version.and_then(|v| v.version()) {
-            rows.push((
-                t!("props.product_version").to_string(),
-                number,
-            ));
+            rows.push((t!("props.product_version").to_string(), number));
         }
         if let Some(company) = version.and_then(|v| v.company.as_ref()) {
             rows.push((t!("props.company").to_string(), company.clone()));
