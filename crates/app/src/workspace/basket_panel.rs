@@ -48,7 +48,7 @@ impl Workspace {
     /// Opens the basket where it was last opened, or closes its panel if it is open
     /// there. The separate window is brought forward instead of closing: it is always
     /// on top, so a second open means "show me", not "go away".
-    pub(super) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
         match Self::basket_place(cx) {
             BasketPlace::Window => self.show_file_basket(cx),
             BasketPlace::Bottom | BasketPlace::Right => {
@@ -64,7 +64,7 @@ impl Workspace {
 
     /// Shows the basket in its remembered place, without toggling it away: adding
     /// files to it lands here, and the panel must not vanish under the user.
-    pub(super) fn show_file_basket(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn show_file_basket(&mut self, cx: &mut Context<Self>) {
         let fs = Arc::clone(&self.services.fs);
         ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
         match Self::basket_place(cx) {
@@ -441,7 +441,9 @@ impl Workspace {
     /// The picked item, or every item still there when none is picked (as in the
     /// basket window).
     fn basket_chosen(&self, cx: &gpui::App) -> Vec<PathBuf> {
-        let items = ShelfStore::global(cx).read(cx).shelf().items().to_vec();
+        let items = ShelfStore::global_ref(cx)
+            .map(|store| store.shelf().items().to_vec())
+            .unwrap_or_default();
         let picked: Vec<PathBuf> = items
             .iter()
             .filter(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)))

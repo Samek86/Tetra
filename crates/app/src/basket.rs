@@ -237,7 +237,7 @@ fn place_row(cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
                     return;
                 }
                 if let Some(host) = &this.host {
-                    let _ = host.update(cx, |workspace, _, cx| {
+                    let _ = host.update(cx, |workspace, cx| {
                         workspace.set_basket_place(place, cx);
                     });
                 }
