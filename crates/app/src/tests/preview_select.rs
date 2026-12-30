@@ -386,7 +386,7 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
         focus: Option<FocusHandle>,
         copied_files: usize,
         escaped: usize,
-        document_keys: Vec<String>,
+        seen: Vec<String>,
     }
 
     impl Render for Keys {
@@ -411,7 +411,7 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
                                 .track_focus(&focus)
                                 .size_full()
                                 .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, _| {
-                                    this.document_keys.push(format!(
+                                    this.seen.push(format!(
                                         "{}{}",
                                         if event.keystroke.modifiers.control {
                                             "ctrl-"
@@ -426,13 +426,11 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
         }
     }
 
-    cx.update(|cx| crate::explorer::bind_keys(cx));
+    cx.update(crate::explorer::bind_keys);
     let (view, cx) = cx.add_window_view(|_, _| Keys::default());
-    let focus = view
-        .update(cx, |keys, cx| {
-            keys.focus.get_or_insert_with(|| cx.focus_handle()).clone()
-        })
-        .clone();
+    let focus = view.update(cx, |keys, cx| {
+        keys.focus.get_or_insert_with(|| cx.focus_handle()).clone()
+    });
     cx.update(|window, cx| window.focus(&focus, cx));
     cx.run_until_parked();
 
@@ -443,7 +441,7 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
             keys.copied_files, 0,
             "Ctrl+C in the document copies no files"
         );
-        assert_eq!(keys.document_keys, ["ctrl-c"], "the document hears Ctrl+C");
+        assert_eq!(keys.seen, ["ctrl-c"], "the document hears Ctrl+C");
     });
 
     cx.simulate_keystrokes("escape");

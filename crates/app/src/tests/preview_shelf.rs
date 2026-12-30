@@ -1423,6 +1423,10 @@ fn a_wide_csv_scrolls_sideways_while_code_still_wraps(cx: &mut TestAppContext) {
 /// shows full width there and reopens there; moved to the right it lists there.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the basket places end to end, in one test"
+)]
 fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 5)]);
