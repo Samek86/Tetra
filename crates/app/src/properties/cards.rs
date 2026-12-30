@@ -450,39 +450,39 @@ impl Properties {
     pub(super) fn details_card(&self) -> Option<(AnyElement, f32)> {
         let version = self.loaded.as_ref().and_then(|l| l.version.as_ref())?;
         let mut rows = Vec::new();
-        let mut row = |id: &'static str, label: String, value: &Option<String>| {
-            if let Some(value) = value {
-                rows.push(field(label, text_value(id, value.clone()), ROW_H));
-            }
-        };
-        row(
+        fn row(id: &'static str, label: String, value: &Option<String>) -> Option<CardRow> {
+            value
+                .as_ref()
+                .map(|value| field(label, text_value(id, value.clone()), ROW_H))
+        }
+        rows.extend(row(
             "props-file-description",
             t!("props.file_description").into_owned(),
             &version.description,
-        );
+        ));
         // The product only when it says something the description doesn't.
         if version.product != version.description {
-            row(
+            rows.extend(row(
                 "props-product-name",
                 t!("props.product_name").into_owned(),
                 &version.product,
-            );
+            ));
         }
-        row(
+        rows.extend(row(
             "props-file-version",
             t!("props.file_version").into_owned(),
             &version.file_version,
-        );
-        row(
+        ));
+        rows.extend(row(
             "props-product-version",
             t!("props.product_version").into_owned(),
             &version.product_version,
-        );
-        row(
+        ));
+        rows.extend(row(
             "props-company",
             t!("props.company").into_owned(),
             &version.company,
-        );
+        ));
         if let Some(arch) = version.architecture {
             rows.push(field(
                 t!("props.architecture").into_owned(),
@@ -492,26 +492,26 @@ impl Properties {
         }
         // The original name only when the file was renamed away from it is still worth
         // knowing here (the Details tab shows it either way).
-        row(
+        rows.extend(row(
             "props-original-name",
             t!("props.original_name").into_owned(),
             &version.original_name,
-        );
-        row(
+        ));
+        rows.extend(row(
             "props-language",
             t!("props.language").into_owned(),
             &version.language,
-        );
-        row(
+        ));
+        rows.extend(row(
             "props-copyright",
             t!("props.copyright").into_owned(),
             &version.copyright,
-        );
-        row(
+        ));
+        rows.extend(row(
             "props-comments",
             t!("props.comments").into_owned(),
             &version.comments,
-        );
+        ));
         (!rows.is_empty()).then(|| card(Icon::Info, t!("props.details").into_owned(), rows))
     }
 
