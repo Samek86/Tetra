@@ -60,6 +60,18 @@ fn proxy_side_for(stage_w: f32, stage_h: f32, scale_factor: f32) -> u32 {
     let stepped = (physical / 256.).ceil() * 256.;
     (stepped as u32).clamp(1024, PROXY_SIDE)
 }
+
+/// Pictures a plain-wheel movement of `notches` steps through, carrying the part of a
+/// notch a touchpad sent (`carry`) into the next movement. Wheel up is positive and
+/// goes to the previous picture, wheel down to the next, so the count is the negated
+/// whole notches; a fast spin of several notches steps several pictures at once.
+fn wheel_steps(carry: &mut f32, notches: f32) -> isize {
+    *carry += notches;
+    let whole = carry.trunc();
+    *carry -= whole;
+    -(whole as isize)
+}
+
 /// Strip thumbnails kept: the ±12 window around a few stops, never the whole folder.
 const THUMB_CACHE_ITEMS: usize = 128;
 const THUMB_CACHE_BYTES: usize = 16 * 1024 * 1024;
@@ -533,6 +545,9 @@ pub(crate) struct ImageViewerWindow {
     /// Displayed size relative to the file's pixels; `None` fits the stage.
     scale: Option<f32>,
     pan: Point<Pixels>,
+    /// Plain-wheel movement not yet worth a whole picture (touchpads send small
+    /// amounts); Ctrl+wheel zooms instead and leaves this alone.
+    wheel_carry: f32,
     press: Option<(Point<Pixels>, Point<Pixels>)>,
     stage: Rc<Cell<Bounds<Pixels>>>,
     cache: Cache,
@@ -601,6 +616,7 @@ impl ImageViewerWindow {
             transform: Transform::default(),
             scale: None,
             pan: Point::default(),
+            wheel_carry: 0.,
             press: None,
             stage: Rc::new(Cell::new(Bounds::new(
                 Point::default(),
@@ -1231,14 +1247,17 @@ impl ImageViewerWindow {
     }
 
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if self.siblings.len() < 2 {
+        self.step_by(if forward { 1 } else { -1 }, cx);
+    }
+
+    /// Moves `count` pictures on (negative: back), wrapping at both ends, loading only
+    /// the picture landed on however many a fast wheel spin asked for.
+    fn step_by(&mut self, count: isize, cx: &mut Context<Self>) {
+        if self.siblings.len() < 2 || count == 0 {
             return;
         }
-        self.index = if forward {
-            (self.index + 1) % self.siblings.len()
-        } else {
-            (self.index + self.siblings.len() - 1) % self.siblings.len()
-        };
+        let len = self.siblings.len() as isize;
+        self.index = (self.index as isize + count).rem_euclid(len) as usize;
         self.thumb_scroll
             .scroll_to_item(strip_scroll_index(self.siblings.len(), self.index));
         self.load_current(cx);
@@ -1766,8 +1785,9 @@ impl ImageViewerWindow {
             .into_any_element()
     }
 
-    /// Wheel (plain or Ctrl) and pinch zoom around the pointer; Ctrl+wheel up zooms in, as
-    /// everywhere in Tetra.
+    /// The plain wheel moves to the next or previous picture, as in other image
+    /// viewers; Ctrl+wheel (up zooms in, as everywhere in Tetra) and pinch zoom
+    /// around the pointer.
     fn wheel_capture(cx: &mut Context<Self>) -> gpui::AnyElement {
         let this = cx.entity();
         canvas(
@@ -1791,9 +1811,15 @@ impl ImageViewerWindow {
                     }
                     let notches =
                         crate::explorer::wheel_notches(e.delta, crate::explorer::lines_per_notch());
+                    let zoom = e.modifiers.control && !e.modifiers.alt;
                     wheeled.update(cx, |this, cx| {
-                        let scale = this.shown_scale() * 1.2f32.powf(notches);
-                        this.zoom_at(scale, e.position, cx);
+                        if zoom {
+                            let scale = this.shown_scale() * 1.2f32.powf(notches);
+                            this.zoom_at(scale, e.position, cx);
+                        } else {
+                            let count = wheel_steps(&mut this.wheel_carry, notches);
+                            this.step_by(count, cx);
+                        }
                     });
                     cx.stop_propagation();
                 });
@@ -2232,6 +2258,21 @@ fn icon_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plain_wheel_steps_pictures_down_next_up_previous() {
+        let mut carry = 0.;
+        // One notch down (negative) is the next picture, one up the previous.
+        assert_eq!(wheel_steps(&mut carry, -1.), 1);
+        assert_eq!(wheel_steps(&mut carry, 1.), -1);
+        // A touchpad's fractions add up to a picture instead of being lost.
+        assert_eq!(wheel_steps(&mut carry, -0.4), 0);
+        assert_eq!(wheel_steps(&mut carry, -0.4), 0);
+        assert_eq!(wheel_steps(&mut carry, -0.4), 1);
+        // A fast spin steps several pictures in one movement.
+        assert_eq!(wheel_steps(&mut carry, -3.), 3);
+        assert_eq!(wheel_steps(&mut carry, 2.5), -2);
+    }
 
     #[test]
     fn natural_order_puts_img2_before_img10() {
