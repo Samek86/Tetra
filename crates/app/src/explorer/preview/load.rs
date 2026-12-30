@@ -1536,7 +1536,7 @@ impl PreviewPane {
                     PreviewBody::Slides(SlidesView::new(deck, thumb))
                 }
                 PreviewData::Office { bytes, name } => {
-                    match miruoffice_gpui::open_document(bytes, &name, cx) {
+                    match miruoffice_gpui::open_document_embedded(bytes, &name, cx) {
                         Ok(view) => PreviewBody::Office(view),
                         Err(err) => {
                             // Encrypted, oversize, a container that doesn't match its

@@ -230,10 +230,11 @@ pub(super) fn load_office(
     })
 }
 
-/// Documents, workbooks and presentations (their slide list) get a page-shaped frame in the
-/// pane, like PDFs.
+/// Office documents get a page-shaped frame in the pane, like PDFs: the
+/// fallback kinds and everything MiruOffice renders (the old binary formats
+/// included, which have no fallback kind).
 pub(super) fn page_shaped(entry: &Entry) -> bool {
-    office::office_kind(&entry.name).is_some()
+    office::office_kind(&entry.name).is_some() || super::office_view::supported(&entry.name)
 }
 
 /// Extra detail rows: sheet and slide counts.
