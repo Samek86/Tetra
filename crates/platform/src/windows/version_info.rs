@@ -30,7 +30,12 @@ pub fn version_info(path: &Path) -> Option<VersionInfo> {
         architecture,
         ..VersionInfo::default()
     };
-    if let Some((block, fixed, get)) = strings {
+    if let Some(ResourceStrings {
+        language: block,
+        fixed,
+        get,
+    }) = strings
+    {
         info.description = get("FileDescription");
         info.product = get("ProductName");
         info.file_version = get("FileVersion").or_else(|| fixed.clone().map(|f| f.0));
@@ -82,16 +87,20 @@ fn verbatim(path: &Path) -> std::path::PathBuf {
     path.to_path_buf()
 }
 
-/// The resource's strings, read in the first language it declares, else US English: the
-/// language id, the fixed file/product versions, and a getter by string name. The getter
-/// borrows the resource buffer, so the strings are copied out before it goes.
-fn resource_strings(
-    path: &Path,
-) -> Option<(
-    u16,
-    Option<(String, String)>,
-    impl Fn(&str) -> Option<String>,
-)> {
+/// A version resource read out: the language it declares first, the fixed
+/// file/product versions, and a getter by string name.
+struct ResourceStrings {
+    language: u16,
+    fixed: Option<(String, String)>,
+    get: StringGetter,
+}
+
+/// One string from the resource by name, cleaned.
+type StringGetter = Box<dyn Fn(&str) -> Option<String>>;
+
+/// The resource's strings, read in the first language it declares, else US English.
+/// The getter borrows the resource buffer, so the strings are copied out before it goes.
+fn resource_strings(path: &Path) -> Option<ResourceStrings> {
     let name: Vec<u16> = wide(verbatim(path));
     // SAFETY: name is NUL-terminated and valid for the call.
     let size = unsafe { GetFileVersionInfoSizeW(PCWSTR(name.as_ptr()), None) };
@@ -149,7 +158,9 @@ fn resource_strings(
     let pairs = query(r"\VarFileInfo\Translation").unwrap_or_default();
     let language = pairs.first().copied().unwrap_or(0x0409);
     let mut blocks: Vec<String> = pairs
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| format!("{:04X}{:04X}", pair[0], pair[1]))
         .collect();
     for common in ["040904B0", "040904E4", "000004B0"] {
@@ -178,7 +189,11 @@ fn resource_strings(
             clean(&String::from_utf16_lossy(&chars))
         })
     };
-    Some((language, fixed, get))
+    Some(ResourceStrings {
+        language,
+        fixed,
+        get: Box::new(get),
+    })
 }
 
 /// The architecture from the PE header's Machine field; `None` when the file is not a PE
@@ -224,7 +239,7 @@ fn language_name(id: u16) -> Option<String> {
         0x0416 | 0x0816 => "Portuguese",
         0x0419 => "Russian",
         0x041E => "Thai",
-        0x0000 | 0x007F => return None,
+        // 0x0000 (none) and 0x007F (invariant) name no language either.
         _ => return None,
     };
     // The commonest spelling carries its place, as the Details tab has it.
