@@ -9,10 +9,24 @@ use super::{Workspace, menuprefs, pindrop};
 use crate::explorer::Explorer;
 
 impl Workspace {
-    /// When dragged files leave the window, hand off from Arke's drag to Windows drag and drop so they can
-    /// land in browsers, mail, the desktop and so on. Mouse moves are only tracked while a drag is active.
-    pub(super) fn render_drag_out_watch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        use crate::explorer::PendingDragOut;
+    pub(super) fn render_drag_out_watch(&self, cx: &mut App) -> Option<AnyElement> {
+        drag_out_watch(Arc::clone(&self.services.shell), false, cx)
+    }
+}
+
+/// When dragged files leave the window, hand off from Arke's drag to Windows drag and drop so they can
+/// land in browsers, mail, the desktop and so on. Mouse moves are only tracked while a drag is active.
+/// Drawn by every window a file drag can start in: the workspace's and the file
+/// basket's own (`basket.rs`), whose rows drag out the same way. The basket's
+/// window is not redrawn when a drag starts in it, so it draws the watch
+/// always (`always`): the handler does nothing until a drag is pending.
+pub(crate) fn drag_out_watch(
+    shell: Arc<dyn crate::shell::Shell>,
+    always: bool,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    use crate::explorer::PendingDragOut;
+    if !always {
         if !cx.has_active_drag() {
             if cx.has_global::<PendingDragOut>() {
                 cx.remove_global::<PendingDragOut>();
@@ -22,7 +36,8 @@ impl Workspace {
         if !cx.has_global::<PendingDragOut>() {
             return None;
         }
-        let shell = Arc::clone(&self.services.shell);
+    }
+    {
         Some(
             gpui::canvas(
                 |_, _, _| (),
@@ -97,12 +112,14 @@ impl Workspace {
             .into_any_element(),
         )
     }
+}
 
+impl Workspace {
     /// While a drag runs, any release ends it whatever the drop did, and clears what the drag's
     /// card and the sidebar's marks were showing. A target that turns the drop down (a folder
     /// dropped on itself) still has GPUI take the drag, but without a redraw: the card stayed on
     /// screen (#578). Once the release has been handled, the window is drawn again.
-    pub(super) fn render_drag_end_watch(cx: &App) -> Option<AnyElement> {
+    pub(crate) fn render_drag_end_watch(cx: &App) -> Option<AnyElement> {
         if !cx.has_active_drag() {
             return None;
         }
