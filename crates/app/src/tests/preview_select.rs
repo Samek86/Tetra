@@ -1,6 +1,8 @@
 //! GPUI tests for selecting a preview's text with the mouse and copying it (#273), and for folding
 //! the preview pane's details away so the preview takes their room (#180).
 
+use std::fmt::Write as _;
+
 use super::*;
 use crate::explorer::{PreviewBody, TogglePreviewDetails};
 use crate::settings::SettingsStore;
@@ -457,7 +459,6 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
 /// A `.docx` of plain paragraphs, one distinct line after another, for the
 /// MiruOffice selection and viewer tests below.
 fn office_doc() -> Vec<u8> {
-    use std::fmt::Write as _;
     let body: String = (0..12).fold(String::new(), |mut body, n| {
         let _ = write!(
             body,
@@ -571,7 +572,6 @@ fn dragging_over_an_office_document_selects_and_ctrl_c_copies(cx: &mut TestAppCo
 #[gpui::test]
 fn dragging_over_an_office_workbook_copies_tab_separated(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
-    use std::fmt::Write as _;
     let rows: String = (1..=8).fold(String::new(), |mut rows, r| {
         let _ = write!(
             rows,
