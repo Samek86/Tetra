@@ -630,7 +630,10 @@ fn the_info_card_scrolls_in_a_short_window(cx: &mut TestAppContext) {
     let max = view.update(cx, |v, cx| {
         v.preview.read(cx).previewer.look_scroll.max_offset().y
     });
-    assert!(max > px(0.), "the scroll handle reports the overflow: {max:?}");
+    assert!(
+        max > px(0.),
+        "the scroll handle reports the overflow: {max:?}"
+    );
     let bar = drawn(cx, "preview-scrollbar");
     assert!(
         bar.size.height >= card.size.height - px(1.) && bar.right() <= card.right() + px(1.),
