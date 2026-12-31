@@ -661,7 +661,7 @@ confirm.taken_folder_body:
   es: "Este destino ya contiene una carpeta llamada “%{name}”. Si hay archivos con el mismo nombre, se le preguntará qué hacer con ellos. ¿Quiere combinar las dos carpetas?"
   pt-BR: Este destino já contém uma pasta chamada “%{name}”. Se houver arquivos com o mesmo nome, você escolherá o que fazer com eles. Deseja mesclar as duas pastas?
   ja: "この宛先には「%{name}」という名前のフォルダーが既にあります。同じ名前のファイルがある場合は、処理方法を確認します。2 つのフォルダーを統合しますか?"
-  ru: "В этом расположении уже есть папка «%{name}». Если имена файлов совпадут, Arke спросит, что с ними делать. Объединить эти папки?"
+  ru: "В этом расположении уже есть папка «%{name}». Если имена файлов совпадут, Tetra спросит, что с ними делать. Объединить эти папки?"
   fr: "Cette destination contient déjà un dossier nommé « %{name} ». Si des fichiers portent le même nom, il vous sera demandé quoi en faire. Voulez-vous fusionner les deux dossiers ?"
   ko: "이 대상 위치에 이름이 “%{name}”인 폴더가 이미 있습니다. 이름이 같은 파일이 있으면 처리 방법을 묻습니다. 두 폴더를 병합하시겠습니까?"
   th: "ปลายทางนี้มีโฟลเดอร์ชื่อ “%{name}” อยู่แล้ว หากมีไฟล์ชื่อซ้ำกัน ระบบจะถามว่าต้องการจัดการอย่างไร คุณต้องการรวมสองโฟลเดอร์นี้หรือไม่"
@@ -933,7 +933,7 @@ ops.list_separator:
   ru: ', '
   fr: ', '
   ko: ', '
-  th: ','
+  th: ', '
 fail.in_use_by:
   en: “%{name}” is in use by %{apps}
   zh-TW: 「%{name}」正由 %{apps} 使用中
@@ -1437,7 +1437,7 @@ fail.sentence_gap:
   ru: '. '
   fr: '. '
   ko: '. '
-  th: .
+  th: '. '
 fail.hint_close:
   en: Close it there, then try again.
   zh-TW: 請在該程式中關閉後再試一次。
@@ -1473,7 +1473,7 @@ confirm.gap:
   ru: ' '
   fr: ' '
   ko: ' '
-  th: ''
+  th: ' '
 confirm.no_bin_one:
   en: “%{name}” is on a drive without a Recycle Bin, so it will be permanently deleted. This can't be undone.
   zh-TW: 「%{name}」所在的磁碟沒有資源回收筒，會永久刪除，無法復原。
@@ -4180,11 +4180,11 @@ ops.separator:
   de: ' · '
   es: ' · '
   pt-BR: ' · '
-  ja: ' ·'
+  ja: ' · '
   ru: ' · '
   fr: ' · '
   ko: ' · '
-  th: ' ·'
+  th: ' · '
 ops.state_done_one:
   en: Done · 1 item · %{time}
   zh-TW: 已完成 · %{count} 項 · %{time}
@@ -4909,7 +4909,7 @@ shelf.tip_key:
   ru: "Или нажмите %{shortcut}."
   fr: "Ou appuyez sur %{shortcut}."
   ko: "또는 %{shortcut} 키를 누르세요."
-  th: " หรือกด %{shortcut}"
+  th: "หรือกด %{shortcut}"
 shelf.empty:
   en: Drop files here
   zh-TW: 把檔案拖到這裡

@@ -547,6 +547,13 @@ impl PreviewPane {
         (width * PDF_FRAME_RATIO).min(self.props.screen.0.height * 0.55)
     }
 
+    /// Height of the pane's frame for a presentation: slide-shaped (16:9), so
+    /// the slide fills the frame instead of sitting small between tall bands
+    /// in a page-shaped one. A 4:3 deck letterboxes a little inside it.
+    pub(super) fn slide_frame_h(width: Pixels) -> Pixels {
+        width * 9. / 16.
+    }
+
     /// The tallest the frame gets for a PDF at `width`, as the layout will give it: the dragged
     /// height, the whole window with the details folded away, or the automatic one. The page is
     /// rendered for this box, so a taller frame never stretches a smaller picture (#1397).
@@ -707,6 +714,23 @@ impl PreviewPane {
 
     pub(super) fn office_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
         Self::open_buttons(prefix, ViewerKind::Office, cx)
+    }
+
+    /// Whether the item on screen is a presentation: its frame is slide-shaped
+    /// (below), not page-shaped like a document's.
+    pub(super) fn is_presentation(preview: &Preview) -> bool {
+        preview
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| {
+                [
+                    "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp",
+                    "key",
+                ]
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+            })
     }
 
     fn open_buttons(prefix: &'static str, kind: ViewerKind, cx: &mut Context<Self>) -> AnyElement {
@@ -1955,7 +1979,9 @@ impl PreviewPane {
         let paged = known_kind(&preview.path, &preview.entry) == FileKind::Pdf
             || super::office::page_shaped(&preview.entry);
         let blank = matches!(preview.body, PreviewBody::Cloud | PreviewBody::Locked);
-        let auto_h = if paged && !blank {
+        let auto_h = if Self::is_presentation(preview) && !blank {
+            Self::slide_frame_h(frame_w)
+        } else if paged && !blank {
             self.pdf_frame_h(frame_w)
         } else {
             self.image_frame_h(frame_w)

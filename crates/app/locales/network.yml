@@ -401,17 +401,17 @@ net.sftp_intro:
   ko: SSH로 서버를 탐색합니다
   th: เรียกดูเซิร์ฟเวอร์ผ่าน SSH
 net.dav_intro:
-  en: Browse a WebDAV server over https (Nextcloud, NAS, ...)
+  en: Browse a WebDAV server over https (Nextcloud, NAS, …)
   zh-TW: 透過 https 瀏覽 WebDAV 伺服器（Nextcloud、NAS 等）
   zh-CN: 通过 https 浏览 WebDAV 服务器（Nextcloud、NAS 等）
-  de: WebDAV-Server über https durchsuchen (Nextcloud, NAS, ...)
-  es: Explorar un servidor WebDAV mediante https (Nextcloud, NAS, ...)
-  pt-BR: Navegue em um servidor WebDAV via https (Nextcloud, NAS, ...)
+  de: WebDAV-Server über https durchsuchen (Nextcloud, NAS, …)
+  es: Explorar un servidor WebDAV mediante https (Nextcloud, NAS, …)
+  pt-BR: Navegue em um servidor WebDAV via https (Nextcloud, NAS, …)
   ja: https で WebDAV サーバーを参照します (Nextcloud、NAS など)
-  ru: Просмотр сервера WebDAV по https (Nextcloud, NAS, ...)
-  fr: Parcourir un serveur WebDAV via https (Nextcloud, NAS, ...)
+  ru: Просмотр сервера WebDAV по https (Nextcloud, NAS, …)
+  fr: Parcourir un serveur WebDAV via https (Nextcloud, NAS, …)
   ko: https로 WebDAV 서버를 탐색합니다(Nextcloud, NAS 등)
-  th: เรียกดูเซิร์ฟเวอร์ WebDAV ผ่าน https (Nextcloud, NAS, ...)
+  th: เรียกดูเซิร์ฟเวอร์ WebDAV ผ่าน https (Nextcloud, NAS, …)
 net.remote_login_title:
   en: Sign in to the server
   zh-TW: 登入伺服器

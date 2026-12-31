@@ -609,8 +609,9 @@ fn dragging_over_an_office_workbook_copies_tab_separated(cx: &mut TestAppContext
 }
 
 /// Quick Look's info card for a file with no preview: in a short window the
-/// card is taller than the stage, and the wheel scrolls it so the Open
-/// button at its foot comes into view.
+/// card is taller than the stage, and the wheel scrolls it so the fact rows
+/// at its foot come into view. The card has no Open button of its own --
+/// the title bar's is the only one, not a duplicate above and below.
 #[gpui::test]
 fn the_info_card_scrolls_in_a_short_window(cx: &mut TestAppContext) {
     use gpui::{ScrollDelta, ScrollEvent};
@@ -619,13 +620,18 @@ fn the_info_card_scrolls_in_a_short_window(cx: &mut TestAppContext) {
         matches!(body, PreviewBody::Nothing)
     });
     assert!(view.update(cx, |v, _| v.quick_look.open));
-    cx.simulate_resize(gpui::size(px(900.), px(400.)));
+    cx.simulate_resize(gpui::size(px(900.), px(340.)));
     cx.run_until_parked();
     let card = drawn(cx, "ql-info-card");
-    let open = drawn(cx, "ql-info-open");
     assert!(
-        open.bottom() > card.bottom(),
-        "the card overflows the stage to start with: open {open:?}, card {card:?}"
+        cx.debug_bounds("ql-info-open").is_none(),
+        "no second Open button under the card"
+    );
+    drawn(cx, "ql-open");
+    let rows = drawn(cx, "ql-info-rows");
+    assert!(
+        rows.bottom() > card.bottom(),
+        "the card overflows the stage to start with: rows {rows:?}, card {card:?}"
     );
     // The tracked handle knows the overflow, so its scrollbar thumb draws:
     // without this the card scrolls with nothing showing there is more.
@@ -647,10 +653,10 @@ fn the_info_card_scrolls_in_a_short_window(cx: &mut TestAppContext) {
         ..ScrollEvent::default()
     });
     cx.run_until_parked();
-    let open = drawn(cx, "ql-info-open");
+    let rows = drawn(cx, "ql-info-rows");
     assert!(
-        open.bottom() <= card.bottom() + px(1.),
-        "the wheel brought the Open button into view: open {open:?}, card {card:?}"
+        rows.bottom() <= card.bottom() + px(1.),
+        "the wheel brought the fact rows into view: rows {rows:?}, card {card:?}"
     );
     assert!(view.update(cx, |v, _| v.quick_look.open), "still open");
 }

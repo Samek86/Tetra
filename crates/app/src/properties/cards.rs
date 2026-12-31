@@ -16,8 +16,12 @@ use crate::keynav::KeyStop as _;
 use crate::shell::{ATTR_HIDDEN, ATTR_READONLY};
 use crate::theme;
 
-/// Width of the labels in the rows.
-const LABEL_W: gpui::Pixels = px(100.);
+/// Width of the labels in the rows, at 100%: wide enough for the longer
+/// languages' labels on one line ("Versión del archivo", "Version du
+/// fichier", "Dateibeschreibung") instead of wrapping most
+/// of them, and scaled with the text it holds — unscaled, it shrank
+/// against the label at every UI scale above 100%.
+const LABEL_W: f32 = 132.;
 
 /// A row of a card, with the height it is drawn at (to size the window).
 struct CardRow {
@@ -27,33 +31,61 @@ struct CardRow {
 
 const ROW_H: f32 = 42.;
 
+/// How many lines `label` takes in the label column, roughly: the window
+/// is sized from these heights, and a label that wraps (the longest ones
+/// still do) must count its extra line there or the window comes up short
+/// and the card scrolls. Widths at 100%, like [`LABEL_W`].
+fn label_lines(label: &str) -> f32 {
+    let width: f32 = label
+        .chars()
+        .map(|c| match c {
+            ' ' => 3.5,
+            // Combining marks add no width of their own.
+            '\u{300}'..='\u{36f}' | '\u{e31}' | '\u{e34}'..='\u{e3a}' | '\u{e47}'..='\u{e4e}' => 0.,
+            // Wide glyphs (CJK, fullwidth) at the 13 px label size.
+            '\u{1100}'..='\u{11ff}'
+            | '\u{2e80}'..='\u{9fff}'
+            | '\u{a000}'..='\u{a4ff}'
+            | '\u{ac00}'..='\u{d7af}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{fe30}'..='\u{fe6f}'
+            | '\u{ff00}'..='\u{ff60}' => 13.,
+            _ => 6.6,
+        })
+        .sum();
+    (width / LABEL_W).ceil().max(1.)
+}
+
 /// The row layout of every card: label on the left, the value (and what goes with it) after it.
 fn field(label: String, value: AnyElement, height: f32) -> CardRow {
     // What's on the right is read with the row's label ("Size, 3 B"; "Location, C:\...").
     let a11y = crate::a11y::active();
+    // A wrapped label's extra lines, at the label's line height.
+    let label_h = ROW_H + (label_lines(&label) - 1.) * 17.;
     CardRow {
         element: div()
-            .min_h(px(ROW_H))
+            .min_h(theme::scaled_px(ROW_H))
             .px(theme::s_16())
             .py(theme::s_8())
             .flex()
             .items_center()
-            .gap(theme::s_16())
+            .gap(theme::s_12())
             .when(a11y, |d| {
                 d.child(crate::a11y::label_scope(label.clone().into()))
             })
             .child(
                 div()
-                    .w(LABEL_W)
+                    .w(theme::scaled_px(LABEL_W))
                     .flex_none()
                     .text_size(theme::fs_13())
+                    .line_height(relative(1.25))
                     .text_color(theme::text_muted())
                     .child(label),
             )
             .child(div().flex_1().min_w_0().child(value))
             .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
             .into_any_element(),
-        height: height.max(ROW_H),
+        height: height.max(label_h),
     }
 }
 
@@ -61,7 +93,7 @@ fn field(label: String, value: AnyElement, height: f32) -> CardRow {
 fn wide(element: AnyElement, height: f32) -> CardRow {
     CardRow {
         element: div()
-            .min_h(px(ROW_H))
+            .min_h(theme::scaled_px(ROW_H))
             .px(theme::s_16())
             .py(theme::s_8())
             .flex()
@@ -265,17 +297,26 @@ impl Properties {
             let id = info.id;
             let stoppable = info.stoppable;
             let value: AnyElement = match info.link {
+                // The location path: a long one loses its middle, keeping
+                // the drive and the folder the item is in (an end ellipsis
+                // cut exactly that folder off), and the whole path is the
+                // tooltip. `flex_1` with `min_w_0` is what lets it shrink
+                // to the row at all instead of clipping at the card's edge.
                 Some(path) => div()
                     .id(id)
                     .debug_selector(move || id.to_owned())
                     .a11y_row_button(info.value.clone().into())
                     .key_stop()
+                    .flex_1()
                     .min_w_0()
-                    .truncate()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis_middle()
                     .cursor_pointer()
                     .text_size(theme::fs_13())
                     .text_color(theme::signal())
                     .hover(gpui::Styled::underline)
+                    .tooltip(crate::workspace::tooltip(info.value.clone()))
                     .child(info.value)
                     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                         Self::reveal(&path, cx);
@@ -286,6 +327,7 @@ impl Properties {
             let value = div()
                 .flex()
                 .items_center()
+                .min_w_0()
                 .gap(theme::s_8())
                 .child(value)
                 .when(stoppable, |d| {
@@ -343,15 +385,23 @@ impl Properties {
         let shown = target.display().to_string();
         field(
             label,
+            // As the location path: middle ellipsis and the whole path as
+            // the tooltip, instead of running off the card's edge.
             div()
                 .id(id)
                 .debug_selector(move || id.to_owned())
                 .a11y_row_button(shown.clone().into())
                 .key_stop()
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis_middle()
                 .cursor_pointer()
                 .text_size(theme::fs_13())
                 .text_color(theme::signal())
                 .hover(gpui::Styled::underline)
+                .tooltip(crate::workspace::tooltip(shown.clone()))
                 .child(shown)
                 .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                     Self::reveal(&target, cx);
@@ -866,5 +916,34 @@ impl Properties {
             });
         }
         Some(card(Icon::Sort, t!("props.space").into_owned(), rows))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::label_lines;
+
+    #[test]
+    fn long_language_labels_fit_or_count_their_wrap() {
+        // The file-version labels that used to wrap in the 100 px column.
+        for label in [
+            "Versión del archivo",
+            "Version du fichier",
+            "Versão do arquivo",
+            "Dateibeschreibung",
+            "Расположение",
+            "ファイルバージョン",
+        ] {
+            assert_eq!(label_lines(label), 1., "{label}");
+        }
+        // The longest labels still wrap, and say so for the window sizing.
+        for label in [
+            "Nombre de archivo original",
+            "Aus dem Internet heruntergeladen",
+            "Downloaded from the internet",
+        ] {
+            assert_eq!(label_lines(label), 2., "{label}");
+        }
+        assert_eq!(label_lines(""), 1.);
     }
 }

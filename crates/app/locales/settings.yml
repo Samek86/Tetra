@@ -399,7 +399,7 @@ material.acrylic:
   ru: Акрил
   fr: Acrylique
   ko: 아크릴
-  th: Acrylic
+  th: อะคริลิก
 material.solid:
   en: Solid
   zh-TW: 實色
@@ -2124,10 +2124,10 @@ settings.external_preview_desc:
   es: 'O una canalización: pipe:\\.\pipe\name mensaje {file} || comando de inicio'
   pt-BR: 'Ou um pipe: pipe:\\.\pipe\name mensagem {file} || comando para iniciar'
   ja: またはパイプ：pipe:\\.\pipe\name メッセージ {file} || 起動コマンド
-  ru: 'Либо канал: pipe:\\.\pipe\name message {file} || команда для запуска'
+  ru: 'Либо канал: pipe:\\.\pipe\name сообщение {file} || команда для запуска'
   fr: 'Ou un tube : pipe:\\.\pipe\nom message {file} || commande à lancer'
   ko: '또는 파이프: pipe:\\.\pipe\name 메시지 {file} || 시작 명령'
-  th: 'หรือไปป์: pipe:\\.\pipe\name message {file} || command to start it'
+  th: 'หรือไปป์: pipe:\\.\pipe\name ข้อความ {file} || คำสั่งสำหรับเริ่ม'
 settings.external_preview_switch:
   en: Message on selection change
   zh-TW: 選取改變時送出的訊息
@@ -3333,16 +3333,16 @@ settings.single_window:
   th: หน้าต่างเดียว
 settings.single_window_desc:
   en: When off, %{key}, Open in new window, the jump list and folders from other apps open as tabs, and the last session comes back in one window
-  zh-TW: 關閉時，%{key}、在新視窗開啟、跳轉清單和其他應用程式開的資料夾都加成分頁，上次的工作階段回到同一個視窗
+  zh-TW: 關閉時，%{key}、在新視窗開啟、跳躍清單和其他應用程式開的資料夾都加成分頁，上次的工作階段回到同一個視窗
   zh-CN: 关闭时，%{key}、在新窗口中打开、跳转列表和其他应用打开的文件夹都加为标签页，上次的会话回到同一个窗口
   de: 'Aus: %{key}, In neuem Fenster öffnen, die Sprungliste und Ordner aus anderen Apps öffnen als Registerkarte, und die letzte Sitzung kommt in einem Fenster zurück'
-  es: 'Desactivado: %{key}, Abrir en una ventana nueva, la lista de accesos y las carpetas de otras aplicaciones se abren como pestañas, y la última sesión vuelve en una ventana'
+  es: 'Desactivado: %{key}, Abrir en una ventana nueva, la lista de salto y las carpetas de otras aplicaciones se abren como pestañas, y la última sesión vuelve en una ventana'
   pt-BR: 'Desligado: %{key}, Abrir em nova janela, a lista de atalhos e pastas de outros aplicativos abrem como guias, e a última sessão volta em uma janela'
   ja: オフのとき、%{key}、新しいウィンドウで開く、ジャンプリスト、他のアプリから開いたフォルダーはタブになり、前回のセッションは1つのウィンドウに戻ります
   ru: 'Выкл.: %{key}, «Открыть в новом окне», список переходов и папки из других приложений открываются во вкладках, а последний сеанс возвращается в одном окне'
-  fr: 'Désactivé : %{key}, Ouvrir dans une nouvelle fenêtre, la jump list et les dossiers des autres applications s''ouvrent en onglets, et la dernière session revient dans une fenêtre'
+  fr: 'Désactivé : %{key}, Ouvrir dans une nouvelle fenêtre, la liste de raccourcis et les dossiers des autres applications s''ouvrent en onglets, et la dernière session revient dans une fenêtre'
   ko: 끄면 %{key}, 새 창에서 열기, 점프 목록, 다른 앱에서 연 폴더는 이 창의 탭으로 열리고, 지난 세션은 창 하나로 돌아옵니다
-  th: โฟลเดอร์ที่เปิดจากที่อื่นจะเปิดเป็นแท็บ ไม่ใช่หน้าต่างใหม่
+  th: เมื่อปิดอยู่ %{key}, เปิดในหน้าต่างใหม่, จัมพ์ลิสต์ และโฟลเดอร์จากแอปอื่นจะเปิดเป็นแท็บ และเซสชันล่าสุดจะกลับมาในหน้าต่างเดียว
 settings.win_e:
   en: "Win+E opens Tetra too"
   zh-TW: "Win+E 也開 Tetra"
@@ -5972,7 +5972,7 @@ settings.reset_names_separator:
   ru: ', '
   fr: ', '
   ko: ', '
-  th: ','
+  th: ', '
 settings.reset_more_one:
   en: ' and 1 more'
   zh-TW: ，以及其他 %{count} 項

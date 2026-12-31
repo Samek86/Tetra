@@ -912,7 +912,7 @@ sidebar.close_side:
   ru: Закрыть эту панель
   fr: Fermer ce volet
   ko: 이 창 닫기
-  th: ปิดด้านที่ใช้งานอยู่
+  th: ปิดบานหน้าต่างนี้
 sidebar.unsplit:
   en: Close other panes
   zh-TW: 關閉其他窗格
@@ -2544,7 +2544,7 @@ cmd.edit_layout:
   ru: Настроить панель…
   fr: Personnaliser la barre…
   ko: 툴바 편집…
-  th: แก้ไขเลย์เอาต์
+  th: ปรับแต่งแถบเครื่องมือ…
 cmd.read_status_line:
   en: Read status line
   zh-TW: 朗讀狀態列
@@ -3333,7 +3333,7 @@ cmd.fit_columns:
   es: Ajustar todas las columnas al contenido
   pt-BR: Ajustar todas as colunas ao conteúdo
   ja: すべての列の幅を内容に合わせる
-  ru: Подогнать ширину всех столбцов под содержимое
+  ru: Подогнать ширину всех столбцов
   fr: Ajuster toutes les colonnes au contenu
   ko: 모든 열 너비를 내용에 맞추기
   th: ปรับขนาดทุกคอลัมน์ให้พอดี

@@ -917,7 +917,7 @@ archive.unsupported_method:
   ru: Сжато методом %{method}, который Tetra не может прочитать
   fr: Compressé avec %{method}, que Tetra ne peut pas lire
   ko: '%{method}(으)로 압축되어 있어 Tetra에서 읽을 수 없습니다'
-  th: บีบอัดด้วย %{method} ซึ่ง Arke อ่านไม่ได้
+  th: บีบอัดด้วย %{method} ซึ่ง Tetra อ่านไม่ได้
 archive.system_missing:
   en: Opening %{format} files needs Windows 11 version 23H2 or later
   zh-TW: 開啟 %{format} 檔需要 Windows 11 23H2 以上版本

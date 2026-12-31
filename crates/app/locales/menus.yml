@@ -328,7 +328,7 @@ menu.fit_column:
   es: Ajustar la columna al contenido
   pt-BR: Ajustar a coluna ao conteúdo
   ja: 列の幅を内容に合わせる
-  ru: Подогнать ширину столбца под содержимое
+  ru: Подогнать ширину столбца
   fr: Ajuster la colonne au contenu
   ko: 열 너비를 내용에 맞추기
   th: ปรับขนาดคอลัมน์นี้ให้พอดี
@@ -340,7 +340,7 @@ menu.fit_columns:
   es: Ajustar todas las columnas al contenido
   pt-BR: Ajustar todas as colunas ao conteúdo
   ja: すべての列の幅を内容に合わせる
-  ru: Подогнать ширину всех столбцов под содержимое
+  ru: Подогнать ширину всех столбцов
   fr: Ajuster toutes les colonnes au contenu
   ko: 모든 열 너비를 내용에 맞추기
   th: ปรับขนาดทุกคอลัมน์ให้พอดี
@@ -1138,7 +1138,7 @@ menu.more_options:
   es: Mostrar más opciones
   pt-BR: Mostrar mais opções
   ja: その他のオプション
-  ru: Показать дополнительные параметры
+  ru: Дополнительные параметры
   fr: Plus d'options
   ko: 추가 옵션
   th: ตัวเลือกเพิ่มเติม
@@ -3721,11 +3721,11 @@ error.mount_not_local:
   en: "%{name} is not on this PC (it is online-only or on a network), so it was not mounted. Download or copy it here first, then mount it."
   zh-TW: "%{name} 不在這台電腦上（僅在線上或位於網路），因此未掛載。請先下載或複製到這裡，再掛載。"
   zh-CN: "%{name} 不在这台电脑上（仅在线或位于网络），因此未装载。请先下载或复制到这里，再装载。"
-  de: "%{name} ist nicht auf diesem PC (nur online oder im Netzwerk) und wurde daher nicht bereitgestellt. Laden Sie die Datei zuerst herunter oder kopieren Sie sie hierher."
+  de: "%{name} ist nicht auf diesem PC (nur online oder im Netzwerk) und wurde nicht bereitgestellt. Bitte zuerst herunterladen oder hierher kopieren, dann bereitstellen."
   es: "%{name} no está en este PC (solo está en línea o en una red), así que no se montó. Descárgalo o cópialo aquí primero y luego móntalo."
   pt-BR: "%{name} não está neste PC (está só online ou numa rede), por isso não foi montado. Baixe ou copie para cá primeiro e depois monte."
   ja: "%{name} はこのPC上にない（オンラインのみ、またはネットワーク上）ため、マウントしませんでした。先にダウンロードまたはコピーしてからマウントしてください。"
-  ru: "%{name} нет на этом компьютере (файл только в сети или на сетевом ресурсе), поэтому он не был подключён. Сначала скачайте или скопируйте его сюда, затем подключите."
+  ru: "%{name} нет на этом компьютере (онлайн-файл или сетевой ресурс), поэтому образ не подключён. Сначала скачайте или скопируйте его сюда, затем подключите."
   fr: "%{name} n'est pas sur ce PC (en ligne uniquement ou sur un réseau), il n'a donc pas été monté. Téléchargez-le ou copiez-le ici d'abord, puis montez-le."
   ko: "%{name}은(는) 이 PC에 있지 않아(온라인 전용이거나 네트워크에 있음) 마운트하지 않았습니다. 먼저 다운로드하거나 여기로 복사한 뒤 마운트하세요."
   th: "%{name} ไม่ได้อยู่บนพีซีเครื่องนี้ (อยู่บนออนไลน์เท่านั้นหรือบนเครือข่าย) จึงไม่ได้เมานต์ ดาวน์โหลดหรือคัดลอกมาที่นี่ก่อน แล้วจึงเมานต์"

@@ -481,7 +481,7 @@ impl Workspace {
             .text_color(theme::text())
             .child(Self::basket_header(place, count, cx))
             .child(body)
-            .child(self.basket_footer(count, cx))
+            .child(self.basket_footer(place, count, cx))
             .drop_target(Self::shelf_drop_place(
                 match place {
                     BasketPlace::Bottom => "file-basket-bottom",
@@ -610,7 +610,12 @@ impl Workspace {
         }
     }
 
-    fn basket_footer(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn basket_footer(
+        &self,
+        place: BasketPlace,
+        count: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let items = ShelfStore::global(cx).read(cx).shelf().items().to_vec();
         let total = items.len();
         let has_pick = items
@@ -622,82 +627,125 @@ impl Workspace {
         let transferable = count > 0
             && (self.basket.selected.is_empty() || has_pick)
             && self.shelf_destination(cx).is_some();
-        div()
+        // At the right edge the four labels never fit one row in the longer
+        // languages (German needs well over the default 320), and letting them
+        // wrap raggedly left Clear alone on a second line and the longest
+        // label clipped. There they sit in a deliberate two-by-two grid of
+        // equal halves instead, each label ellipsized inside its half with
+        // the whole label as its tooltip; Clear takes its short label, as in
+        // the sidebar shelf. Along the bottom there is room for one row.
+        let right = place == BasketPlace::Right;
+        let reveal = Self::basket_action(
+            "basket-panel-reveal",
+            t!("basket.reveal").into_owned(),
+            right,
+            !has_pick,
+            cx,
+            |this, window, cx| {
+                let path = ShelfStore::global(cx)
+                    .read(cx)
+                    .shelf()
+                    .items()
+                    .iter()
+                    .find(|item| this.basket.selected.contains(&folder_key(&item.path)))
+                    .map(|item| item.path.clone());
+                if let Some(path) = path {
+                    this.reveal_from_shelf(path, window, cx);
+                }
+            },
+        );
+        let copy = Self::basket_action(
+            "basket-panel-copy",
+            t!("shelf.copy_here").into_owned(),
+            right,
+            !transferable,
+            cx,
+            |this, _, cx| {
+                let paths = this.basket_chosen(cx);
+                this.basket_transfer(paths, false, cx);
+            },
+        );
+        let move_ = Self::basket_action(
+            "basket-panel-move",
+            t!("shelf.move_here").into_owned(),
+            right,
+            !transferable,
+            cx,
+            |this, _, cx| {
+                let paths = this.basket_chosen(cx);
+                this.basket_transfer(paths, true, cx);
+            },
+        );
+        let clear = Self::basket_action(
+            "basket-panel-clear",
+            if right {
+                t!("shelf.clear_short").into_owned()
+            } else {
+                t!("shelf.clear").into_owned()
+            },
+            right,
+            // Even when every item is missing, the basket can still be emptied.
+            total == 0,
+            cx,
+            |this, _, cx| {
+                this.basket.selected.clear();
+                ShelfStore::global(cx).update(cx, ShelfStore::clear);
+                cx.notify();
+            },
+        );
+        let base = div()
             .flex_none()
             .px(theme::s_12())
             .py(theme::s_8())
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(theme::s_8())
             .border_t_1()
-            .border_color(theme::line())
-            .child(Self::basket_action(
-                "basket-panel-reveal",
-                t!("basket.reveal").into_owned(),
-                !has_pick,
-                cx,
-                |this, window, cx| {
-                    let path = ShelfStore::global(cx)
-                        .read(cx)
-                        .shelf()
-                        .items()
-                        .iter()
-                        .find(|item| this.basket.selected.contains(&folder_key(&item.path)))
-                        .map(|item| item.path.clone());
-                    if let Some(path) = path {
-                        this.reveal_from_shelf(path, window, cx);
-                    }
-                },
-            ))
-            .child(Self::basket_action(
-                "basket-panel-copy",
-                t!("shelf.copy_here").into_owned(),
-                !transferable,
-                cx,
-                |this, _, cx| {
-                    let paths = this.basket_chosen(cx);
-                    this.basket_transfer(paths, false, cx);
-                },
-            ))
-            .child(Self::basket_action(
-                "basket-panel-move",
-                t!("shelf.move_here").into_owned(),
-                !transferable,
-                cx,
-                |this, _, cx| {
-                    let paths = this.basket_chosen(cx);
-                    this.basket_transfer(paths, true, cx);
-                },
-            ))
-            .child(div().flex_1())
-            .child(Self::basket_action(
-                "basket-panel-clear",
-                t!("shelf.clear").into_owned(),
-                // Even when every item is missing, the basket can still be emptied.
-                total == 0,
-                cx,
-                |this, _, cx| {
-                    this.basket.selected.clear();
-                    ShelfStore::global(cx).update(cx, ShelfStore::clear);
-                    cx.notify();
-                },
-            ))
-            .into_any_element()
+            .border_color(theme::line());
+        if right {
+            // The transfer pair first, then Reveal and Clear: two equal
+            // halves a row, so no button is wider or narrower than another
+            // and none can run off the panel at its narrowest.
+            let row =
+                |a: AnyElement, b: AnyElement| div().flex().gap(theme::s_8()).child(a).child(b);
+            base.flex()
+                .flex_col()
+                .gap(theme::s_8())
+                .child(row(copy, move_))
+                .child(row(reveal, clear))
+                .into_any_element()
+        } else {
+            base.flex()
+                .flex_wrap()
+                .items_center()
+                .gap(theme::s_8())
+                .child(reveal)
+                .child(copy)
+                .child(move_)
+                .child(div().flex_1())
+                .child(clear)
+                .into_any_element()
+        }
     }
 
     fn basket_action(
         id: &'static str,
         label: String,
+        // Half of a footer row at the right edge: the button takes an equal
+        // share and may shrink under its label (which then ellipsizes, with
+        // the whole label as the tooltip) instead of keeping its full width
+        // and clipping at the panel's edge.
+        half: bool,
         disabled: bool,
         cx: &mut Context<Self>,
         run: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
+        let tip = label.clone();
         Button::new(id, label)
             .size(ButtonSize::Small)
             .variant(ButtonVariant::Standard)
             .disabled(disabled)
             .key_stop()
+            .when(half, |b| {
+                b.flex_1().min_w_0().tooltip(crate::workspace::tooltip(tip))
+            })
             .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
             .into_any_element()
     }
@@ -771,6 +819,12 @@ impl Workspace {
                 .child(t!("basket.empty").into_owned())
                 .into_any_element();
         }
+        // The tile rows sit between two spacers, so a panel taller than its
+        // tiles (the default already is, a little) splits the spare room
+        // above and below them instead of leaving it all under the tiles,
+        // with the footer actions stranded at the bottom. The spacers
+        // collapse to nothing once the tiles fill the panel, so scrolling
+        // to the rest is unaffected.
         div()
             .id("basket-panel-tiles")
             .debug_selector(|| "basket-panel-tiles".to_owned())
@@ -780,10 +834,18 @@ impl Workspace {
             .px(theme::s_12())
             .py(theme::s_8())
             .flex()
-            .flex_wrap()
-            .items_start()
-            .gap(theme::s_8())
-            .children(items.into_iter().map(|item| self.basket_tile(item, cx)))
+            .flex_col()
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(theme::s_8())
+                    .children(items.into_iter().map(|item| self.basket_tile(item, cx))),
+            )
+            .child(div().flex_1())
             .into_any_element()
     }
 

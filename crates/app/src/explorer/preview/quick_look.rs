@@ -962,8 +962,9 @@ impl PreviewPane {
     /// Quick Look for an item with nothing to preview: not an empty stage but an info
     /// card -- its own icon large, what a program file says about itself (product,
     /// version, company, architecture), and the facts every file has (kind, size,
-    /// dates), with the Open button under them.
-    fn look_info_card(&self, preview: &Preview, open: AnyElement) -> AnyElement {
+    /// dates). No Open button of its own: the title bar's is right above it, and
+    /// the two together read as a duplicate.
+    fn look_info_card(&self, preview: &Preview) -> AnyElement {
         let version = preview.version.as_ref();
         let icon = self
             .own_icon_visual(preview, crate::theme::scaled_px(144.))
@@ -973,8 +974,8 @@ impl PreviewPane {
             .map_or_else(|| t!("preview.no_preview").into_owned(), str::to_owned);
         let rows = self.look_info_rows(preview);
         // Scrolls when the card is shorter than the info: centered while it fits,
-        // reachable (the Open button included) when it doesn't. Tracked like the
-        // other Quick Look bodies, so the scrollbar shows there is more below.
+        // reachable when it doesn't. Tracked like the other Quick Look bodies,
+        // so the scrollbar shows there is more below.
         let card = div()
             .id("ql-info-card")
             .debug_selector(|| "ql-info-card".to_owned())
@@ -1001,6 +1002,7 @@ impl PreviewPane {
                     )
                     .child(
                         div()
+                            .debug_selector(|| "ql-info-rows".to_owned())
                             .mt(theme::s_8())
                             .w(crate::theme::scaled_px(420.))
                             .max_w_full()
@@ -1035,12 +1037,6 @@ impl PreviewPane {
                                             .child(value),
                                     )
                             })),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(|| "ql-info-open".to_owned())
-                            .mt(theme::s_12())
-                            .child(open),
                     ),
             )
             .into_any_element();
@@ -1156,7 +1152,7 @@ impl PreviewPane {
                 );
             }
             PreviewBody::Nothing => {
-                return self.look_info_card(preview, open());
+                return self.look_info_card(preview);
             }
             PreviewBody::Cloud => {
                 return look_empty(

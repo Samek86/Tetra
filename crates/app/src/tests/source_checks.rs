@@ -547,8 +547,8 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/preview/video.rs player_button",
     // Quick Look's zoom readouts are pills floating over the preview (R_FULL, overlay),
     // a number that resets the zoom when clicked.
-    // The info card for a file with no preview: an icon, fact rows and an Open button,
-    // laid out for the card; no component draws it.
+    // The info card for a file with no preview: an icon and fact rows, laid out
+    // for the card; no component draws it.
     "explorer/preview/quick_look.rs look_info_card",
     // The properties window's Details card: label/value rows in a card, like the
     // window's other cards.
