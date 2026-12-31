@@ -1331,10 +1331,8 @@ impl ImageViewerWindow {
                         let size = existing.size(0);
                         size.width.0 <= 1 && size.height.0 <= 1
                     });
-                    if placeholder {
-                        if let Some(dropped) = self.thumbs.remove(&path) {
-                            crate::media::drop_image_later(dropped, cx);
-                        }
+                    if placeholder && let Some(dropped) = self.thumbs.remove(&path) {
+                        crate::media::drop_image_later(dropped, cx);
                     }
                     if cancelled {
                         // A neighbour again by now: rebuilding the queues re-asks.

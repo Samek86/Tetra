@@ -162,7 +162,8 @@ fn quick_look_buttons_move_and_open(cx: &mut TestAppContext) {
         "Quick Look stays open"
     );
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["a.txt"]);
-    // Nothing to show: a large icon and an Open button instead of a blank card.
+    // Nothing to show: the info card instead of a blank card, and no second Open
+    // button under it -- the title bar's is the only one.
     click(cx, "ql-next-item");
     wait_until_app(cx, &view, "binary file", |v, cx| {
         v.preview
@@ -171,7 +172,9 @@ fn quick_look_buttons_move_and_open(cx: &mut TestAppContext) {
             .is_some_and(|p| matches!(p.body, PreviewBody::Nothing))
     });
     cx.run_until_parked();
-    assert!(cx.debug_bounds("ql-empty-open").is_some());
+    assert!(cx.debug_bounds("ql-info-card").is_some());
+    assert!(cx.debug_bounds("ql-empty-open").is_none());
+    assert!(cx.debug_bounds("ql-open").is_some());
     cx.simulate_keystrokes("up up");
     wait_until_app(cx, &view, "back on the folder", previewing("sub"));
     click(cx, "ql-open");
