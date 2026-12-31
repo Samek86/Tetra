@@ -5,6 +5,9 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use arke_core::filetype::{FileKind, kind_for_extension};
 
 use gpui::{
     App, Context, FocusHandle, Focusable, IntoElement, KeyBinding, Render, TitlebarOptions, Window,
@@ -14,7 +17,7 @@ use gpui::{
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
-use crate::explorer::{TakesDrops as _, caption_buttons};
+use crate::explorer::{DragPreview, DraggedFiles, ShelfDrag, TakesDrops as _, caption_buttons};
 use crate::folder_views::folder_key;
 use crate::shelf::{ShelfItem, ShelfStore};
 use crate::theme::{self, UiFont as _};
@@ -39,11 +42,18 @@ pub(crate) struct BasketWindow {
     selected: HashSet<String>,
     /// The workspace window drops and transfers run in; refreshed each time the basket opens.
     host: Option<gpui::WeakEntity<crate::workspace::Workspace>>,
+    /// What a row drag needs from the host, handed over when the basket opens:
+    /// reading the workspace while it is updating (which is when this window
+    /// opens) panics, so the render below must not.
+    shell: Option<Arc<dyn crate::shell::Shell>>,
+    drag_source: Option<gpui::WeakEntity<crate::explorer::Explorer>>,
 }
 
 impl BasketWindow {
     fn new(
         host: Option<gpui::WeakEntity<crate::workspace::Workspace>>,
+        shell: Option<Arc<dyn crate::shell::Shell>>,
+        drag_source: Option<gpui::WeakEntity<crate::explorer::Explorer>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -57,6 +67,8 @@ impl BasketWindow {
             store,
             selected: HashSet::new(),
             host,
+            shell,
+            drag_source,
         }
     }
 
@@ -98,6 +110,16 @@ impl Render for BasketWindow {
         crate::a11y::sync(window);
         let items: Vec<ShelfItem> = self.store.read(cx).shelf().items().to_vec();
         let count = items.iter().filter(|item| !item.missing).count();
+        let total = items.len();
+        let has_pick = items
+            .iter()
+            .any(|item| !item.missing && self.selected.contains(&folder_key(&item.path)));
+        // A row dragged out of this window hands off to Windows drag and drop as
+        // it leaves, as a drag from the host window does (`drag_watch.rs`).
+        let drag_out_watch = self
+            .shell
+            .clone()
+            .and_then(|shell| crate::workspace::drag_out_watch(shell, true, cx));
         // Files dropped anywhere on the window join the basket, as on the sidebar's Shelf row.
         let root = div()
             .id("file-basket")
@@ -115,8 +137,10 @@ impl Render for BasketWindow {
             .child(title_bar(window))
             .child(place_row(cx))
             .child(hint())
-            .child(list(items, &self.selected, cx))
-            .child(footer(count, cx));
+            .child(list(items, &self.selected, self.drag_source.clone(), cx))
+            .child(footer(count, total, has_pick, cx))
+            .children(drag_out_watch)
+            .children(crate::workspace::Workspace::render_drag_end_watch(cx));
         if let Some(ws) = &self.host {
             root.drop_target(crate::workspace::Workspace::shelf_drop_place(
                 "file-basket",
@@ -133,12 +157,21 @@ impl Render for BasketWindow {
 /// transfers run in, handed over by the caller: resolving it here would update that
 /// window while it is already updating (the gear menu action), which fails and
 /// leaves the basket with no drop target.
-pub(crate) fn open(host: gpui::WeakEntity<crate::workspace::Workspace>, cx: &mut App) {
+pub(crate) fn open(
+    host: gpui::WeakEntity<crate::workspace::Workspace>,
+    shell: Arc<dyn crate::shell::Shell>,
+    drag_source: gpui::WeakEntity<crate::explorer::Explorer>,
+    cx: &mut App,
+) {
     let host = Some(host);
+    let shell = Some(shell);
+    let drag_source = Some(drag_source);
     if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0)
         && open
             .update(cx, |basket, window, _| {
                 basket.host.clone_from(&host);
+                basket.shell.clone_from(&shell);
+                basket.drag_source.clone_from(&drag_source);
                 window.activate_window();
             })
             .is_ok()
@@ -174,7 +207,7 @@ pub(crate) fn open(host: gpui::WeakEntity<crate::workspace::Workspace>, cx: &mut
                 // Always on top: files are dragged into the basket from other windows.
                 crate::platform::sys::make_topmost(hwnd);
             }
-            cx.new(|cx| BasketWindow::new(host, window, cx))
+            cx.new(|cx| BasketWindow::new(host, shell, drag_source, window, cx))
         },
     );
     match opened {
@@ -322,6 +355,7 @@ fn hint() -> gpui::AnyElement {
 fn list(
     items: Vec<ShelfItem>,
     selected: &HashSet<String>,
+    drag_source: Option<gpui::WeakEntity<crate::explorer::Explorer>>,
     cx: &mut Context<BasketWindow>,
 ) -> gpui::AnyElement {
     if items.is_empty() {
@@ -344,13 +378,42 @@ fn list(
         .flex()
         .flex_col()
         .gap(theme::s_4())
-        .children(items.into_iter().map(|item| row(item, selected, cx)))
+        .children(
+            items
+                .into_iter()
+                .map(|item| row(item, selected, drag_source.clone(), cx)),
+        )
         .into_any_element()
+}
+
+/// Dragging a row out works as in the panels: into a Tetra folder or another
+/// program. The host window's active tab runs the drop.
+fn row_drag(
+    source: &gpui::WeakEntity<crate::explorer::Explorer>,
+    item: &ShelfItem,
+) -> DraggedFiles {
+    DraggedFiles::from_shelf(
+        source.clone(),
+        ShelfDrag {
+            paths: Arc::new(vec![item.path.clone()]),
+            kind: if item.is_dir {
+                FileKind::Folder
+            } else {
+                item.path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map_or(FileKind::Other, |e| {
+                        kind_for_extension(&e.to_ascii_lowercase())
+                    })
+            },
+        },
+    )
 }
 
 fn row(
     item: ShelfItem,
     selected: &HashSet<String>,
+    drag_source: Option<gpui::WeakEntity<crate::explorer::Explorer>>,
     cx: &mut Context<BasketWindow>,
 ) -> gpui::AnyElement {
     let key = folder_key(&item.path);
@@ -366,7 +429,12 @@ fn row(
     let missing = item.missing;
     let path = item.path.clone();
     let select_key = key.clone();
-    div()
+    let dragged = if missing {
+        None
+    } else {
+        drag_source.as_ref().map(|source| row_drag(source, &item))
+    };
+    let row = div()
         .id(format!("basket-{key}"))
         .px(theme::s_8())
         // Two text lines (13 + 12) with breathing room above and below; at 32 the lines
@@ -376,11 +444,7 @@ fn row(
         .items_center()
         .gap(theme::s_8())
         .rounded(theme::r_8())
-        .bg(if on {
-            theme::signal_wash()
-        } else {
-            theme::paper()
-        })
+        .bg(if on { theme::signal_wash() } else { theme::paper() })
         .cursor_pointer()
         .on_mouse_down(
             gpui::MouseButton::Left,
@@ -443,8 +507,16 @@ fn row(
                         }),
                 ),
         )
-        .child(remove_button(path, cx))
-        .into_any_element()
+        .child(remove_button(path, cx));
+    match dragged {
+        Some(dragged) => row
+            .on_drag(dragged, |dragged, grab, _, cx| {
+                let preview = DragPreview::start(dragged, grab, cx);
+                cx.new(|_| preview)
+            })
+            .into_any_element(),
+        None => row.into_any_element(),
+    }
 }
 
 fn remove_button(path: PathBuf, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
@@ -467,7 +539,12 @@ fn remove_button(path: PathBuf, cx: &mut Context<BasketWindow>) -> gpui::AnyElem
     .into_any_element()
 }
 
-fn footer(count: usize, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
+fn footer(
+    count: usize,
+    total: usize,
+    has_pick: bool,
+    cx: &mut Context<BasketWindow>,
+) -> gpui::AnyElement {
     div()
         .flex_none()
         .px(theme::s_16())
@@ -488,7 +565,7 @@ fn footer(count: usize, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
         .child(action_button(
             "basket-reveal",
             t!("basket.reveal"),
-            false,
+            !has_pick,
             cx,
             |this, window, cx| {
                 let path = this
@@ -532,7 +609,8 @@ fn footer(count: usize, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
         .child(action_button(
             "basket-clear",
             t!("shelf.clear"),
-            count == 0,
+            // Even when every item is missing, the basket can still be emptied.
+            total == 0,
             cx,
             |this, _, cx| {
                 this.selected.clear();

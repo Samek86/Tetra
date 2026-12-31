@@ -34,6 +34,7 @@ mod bookmarks_bar;
 mod debug_open;
 mod dialogs;
 mod drag_watch;
+pub(crate) use drag_watch::drag_out_watch;
 mod events;
 mod folder_tree;
 mod follow_rename;

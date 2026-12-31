@@ -72,7 +72,12 @@ impl Workspace {
         match Self::basket_place(cx) {
             BasketPlace::Window => {
                 self.basket_panel_open = false;
-                crate::basket::open(cx.entity().downgrade(), cx);
+                crate::basket::open(
+                    cx.entity().downgrade(),
+                    Arc::clone(&self.services.shell),
+                    self.active_view().downgrade(),
+                    cx,
+                );
             }
             BasketPlace::Bottom | BasketPlace::Right => {
                 crate::basket::close(cx);
@@ -404,10 +409,9 @@ impl Workspace {
     }
 
     fn basket_footer(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
-        let has_pick = ShelfStore::global(cx)
-            .read(cx)
-            .shelf()
-            .items()
+        let items = ShelfStore::global(cx).read(cx).shelf().items().to_vec();
+        let total = items.len();
+        let has_pick = items
             .iter()
             .any(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)));
         div()
@@ -462,7 +466,8 @@ impl Workspace {
             .child(Self::basket_action(
                 "basket-panel-clear",
                 t!("shelf.clear").into_owned(),
-                count == 0,
+                // Even when every item is missing, the basket can still be emptied.
+                total == 0,
                 cx,
                 |this, _, cx| {
                     this.basket_selected.clear();
