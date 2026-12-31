@@ -7,22 +7,28 @@
 //! header and the basket window both offer Window / Bottom / Right, and the next open
 //! goes to the place last chosen. Each panel's size is dragged on its edge and
 //! remembered too.
+//!
+//! While the basket is closed and files are dragged, its button peeks at the window's
+//! bottom centre, whole and readable. Only a pointer fully over the button opens the
+//! basket (animated, from its edge); once open it stays open until the user closes
+//! it, and files let go on it join it as on any basket surface.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use arke_core::filetype::{FileKind, kind_for_extension};
 use gpui::{
-    AnyElement, Context, MouseButton, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px,
-    svg,
+    AnyElement, Bounds, Context, DragMoveEvent, ExternalPaths, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, Window, div, prelude::*, px, svg,
 };
 
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
+use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{
-    DragPreview, DraggedFiles, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
+    Added, DragPreview, DraggedFiles, DropPlace, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
 };
 use crate::folder_views::folder_key;
 use crate::settings::{BasketPlace, SettingsStore};
@@ -54,8 +60,8 @@ impl Workspace {
         match Self::basket_place(cx) {
             BasketPlace::Window => self.show_file_basket(cx),
             BasketPlace::Bottom | BasketPlace::Right => {
-                if self.basket_panel_open {
-                    self.basket_panel_open = false;
+                if self.basket.open {
+                    self.basket.open = false;
                     cx.notify();
                 } else {
                     self.show_file_basket(cx);
@@ -69,9 +75,10 @@ impl Workspace {
     pub(crate) fn show_file_basket(&mut self, cx: &mut Context<Self>) {
         let fs = Arc::clone(&self.services.fs);
         ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
+        self.basket.peek = false;
         match Self::basket_place(cx) {
             BasketPlace::Window => {
-                self.basket_panel_open = false;
+                self.basket.open = false;
                 crate::basket::open(
                     cx.entity().downgrade(),
                     Arc::clone(&self.services.shell),
@@ -81,10 +88,177 @@ impl Workspace {
             }
             BasketPlace::Bottom | BasketPlace::Right => {
                 crate::basket::close(cx);
-                self.basket_panel_open = true;
+                if !self.basket.open {
+                    self.basket.open_cue.fire();
+                }
+                self.basket.open = true;
             }
         }
         cx.notify();
+    }
+
+    /// A file drag is running over this window (from a list, or from another
+    /// program): while the basket is closed its button peeks at the bottom centre.
+    /// A drag out of the basket itself, or of Recycle Bin items, does not raise it:
+    /// those files are not on their way in.
+    pub(super) fn note_file_drag_for_basket(
+        &mut self,
+        from_shelf: bool,
+        recycled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.basket.peek || self.basket.open || from_shelf || recycled {
+            return;
+        }
+        if crate::basket::is_open(cx) {
+            return;
+        }
+        self.basket.peek = true;
+        cx.notify();
+    }
+
+    /// The peek button was fully hovered (or let go on): the basket opens and
+    /// stays open until the user closes it. It opens where it was last opened;
+    /// when that is the separate window, dragging to the bottom button is the
+    /// user choosing the bottom panel, so that place is remembered instead.
+    pub(super) fn open_basket_from_peek(&mut self, cx: &mut Context<Self>) {
+        if self.basket.open {
+            return;
+        }
+        self.basket.peek = false;
+        match Self::basket_place(cx) {
+            BasketPlace::Window => self.set_basket_place(BasketPlace::Bottom, cx),
+            BasketPlace::Bottom | BasketPlace::Right => self.show_file_basket(cx),
+        }
+    }
+
+    /// The basket button at the window's bottom centre while files are dragged
+    /// and the basket is closed. The whole button is inside the window, label
+    /// included; it slides up as the drag starts.
+    pub(super) fn render_basket_peek(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.basket.open || !self.basket.peek {
+            return None;
+        }
+        // The help-capture state (`debug_open.rs`) holds the button up with no
+        // real drag behind it, as the split drop tint is held.
+        #[cfg(debug_assertions)]
+        let capture = std::env::var("ARKE_DEBUG_OPEN").is_ok_and(|v| v == "basket-peek");
+        #[cfg(not(debug_assertions))]
+        let capture = false;
+        if !cx.has_active_drag() && !capture {
+            return None;
+        }
+        let count = ShelfStore::global(cx)
+            .read(cx)
+            .shelf()
+            .items()
+            .iter()
+            .filter(|item| !item.missing)
+            .count();
+        let button = div()
+            .id("basket-peek")
+            .debug_selector(|| "basket-peek".to_owned())
+            .a11y_lazy(gpui::Role::Button, || t!("basket.open").into_owned())
+            .occlude()
+            .h(theme::scaled_px(40.))
+            .px(theme::s_16())
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .rounded(theme::R_FULL)
+            .bg(theme::overlay())
+            .border_1()
+            .border_color(theme::line())
+            .shadow(theme::elev_float())
+            .text_size(theme::fs_13())
+            .text_color(theme::text())
+            .cursor_pointer()
+            .child(
+                svg()
+                    .path(Icon::Shelf.path())
+                    .size(theme::icon())
+                    .flex_none()
+                    .text_color(theme::signal()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(t!("basket.title").into_owned()),
+            )
+            .when(count > 0, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_muted())
+                        .child(t!("basket.count", count = count).into_owned()),
+                )
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.open_basket_from_peek(cx)))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<DraggedFiles>, _, cx| {
+                if fully_over(e.bounds, e.event.position) {
+                    this.open_basket_from_peek(cx);
+                }
+            }))
+            .on_drag_move(
+                cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    if fully_over(e.bounds, e.event.position) {
+                        this.open_basket_from_peek(cx);
+                    }
+                }),
+            )
+            .drop_target(Self::basket_peek_drop_place(cx.entity().downgrade()));
+        let wrap = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(theme::s_16())
+            .flex()
+            .justify_center()
+            .child(button);
+        Some(if crate::motion::enabled() {
+            gpui::AnimationExt::with_animation(
+                wrap,
+                "basket-peek-appear",
+                crate::motion::enter(),
+                |el, t| {
+                    el.bottom(theme::s_16() - theme::scaled_px(72.) * (1. - t))
+                        .opacity(t)
+                },
+            )
+            .into_any_element()
+        } else {
+            wrap.into_any_element()
+        })
+    }
+
+    /// Files let go on the peek button itself (before it has opened) join the
+    /// basket, and the basket opens under them and stays open.
+    fn basket_peek_drop_place(ws: gpui::WeakEntity<Self>) -> DropPlace {
+        DropPlace::new(DropTarget::Shelf, Self::tab_target(&ws))
+            .key("basket-peek")
+            .on_add(move |added, _, cx| {
+                if let Added::Shelf(items) = added {
+                    let _ = ws.update(cx, |ws, cx| {
+                        ws.add_to_shelf_from_drop(items, cx);
+                        ws.open_basket_from_peek(cx);
+                    });
+                }
+            })
+    }
+
+    /// The panel's size as drawn while it slides in from its edge: the full
+    /// size eased in over `motion::BASE`, then the full size.
+    fn basket_drawn_size(&self, full: Pixels, window: &Window) -> Pixels {
+        match self.basket.open_cue.progress() {
+            Some(t) => {
+                window.request_animation_frame();
+                full * crate::motion::ease_out_soft(t)
+            }
+            None => full,
+        }
     }
 
     /// Moves the basket to `place`, remembers it, and shows it there.
@@ -99,7 +273,7 @@ impl Workspace {
     /// elsewhere. The bookmarks tree's edge, when that tree is on the right, sits left
     /// of this panel, not at the window's edge.
     pub(super) fn basket_right_panel_width(&self, cx: &gpui::App) -> gpui::Pixels {
-        if self.basket_panel_open && Self::basket_place(cx) == BasketPlace::Right {
+        if self.basket.open && Self::basket_place(cx) == BasketPlace::Right {
             theme::scaled_px(self.basket_size(BasketPlace::Right, cx))
         } else {
             px(0.)
@@ -107,7 +281,7 @@ impl Workspace {
     }
 
     fn basket_size(&self, place: BasketPlace, cx: &gpui::App) -> f32 {
-        if let Some(live) = self.basket_live_size {
+        if let Some(live) = self.basket.live_size {
             return live;
         }
         let settings = SettingsStore::try_global(cx).map(|store| {
@@ -138,7 +312,7 @@ impl Workspace {
         if !std::mem::take(&mut self.dividers.basket) {
             return;
         }
-        if let Some(size) = self.basket_live_size.take() {
+        if let Some(size) = self.basket.live_size.take() {
             SettingsStore::global(cx).update(cx, |store, cx| {
                 store.update(
                     |settings| match place {
@@ -155,11 +329,18 @@ impl Workspace {
 
     /// The basket along the window's bottom, full width. `None` while it is closed or
     /// remembered elsewhere.
-    pub(super) fn render_basket_bottom(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.basket_panel_open || Self::basket_place(cx) != BasketPlace::Bottom {
+    pub(super) fn render_basket_bottom(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.basket.open || Self::basket_place(cx) != BasketPlace::Bottom {
             return None;
         }
-        let height = theme::scaled_px(self.basket_size(BasketPlace::Bottom, cx));
+        let height = self.basket_drawn_size(
+            theme::scaled_px(self.basket_size(BasketPlace::Bottom, cx)),
+            window,
+        );
         let edge = Splitter::new("basket-bottom-edge", gpui::CursorStyle::ResizeRow)
             .dragging(self.dividers.basket)
             .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
@@ -167,7 +348,7 @@ impl Workspace {
                 cx.notify();
             }))
             .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.basket_live_size = None;
+                this.basket.live_size = None;
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(|settings| settings.basket_bottom_height = 0., cx);
                 });
@@ -177,7 +358,7 @@ impl Workspace {
                 let base = (f32::from(window.viewport_size().height) - f32::from(e.position.y))
                     * 100.
                     / theme::scale_pct() as f32;
-                this.basket_live_size = Some(base.clamp(BOTTOM_MIN, BOTTOM_MAX));
+                this.basket.live_size = Some(base.clamp(BOTTOM_MIN, BOTTOM_MAX));
                 cx.notify();
             }))
             .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
@@ -194,7 +375,15 @@ impl Workspace {
                 .flex_none()
                 .w_full()
                 .h(height)
-                .child(self.render_basket_panel(BasketPlace::Bottom, cx))
+                // Clipped while it slides in, so the header and footer travel
+                // with the panel instead of spilling over the panes.
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .overflow_hidden()
+                        .child(self.render_basket_panel(BasketPlace::Bottom, cx)),
+                )
                 .child(edge)
                 .into_any_element(),
         )
@@ -202,11 +391,18 @@ impl Workspace {
 
     /// The basket at the window's right edge. `None` while it is closed or remembered
     /// elsewhere.
-    pub(super) fn render_basket_right(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.basket_panel_open || Self::basket_place(cx) != BasketPlace::Right {
+    pub(super) fn render_basket_right(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.basket.open || Self::basket_place(cx) != BasketPlace::Right {
             return None;
         }
-        let width = theme::scaled_px(self.basket_size(BasketPlace::Right, cx));
+        let width = self.basket_drawn_size(
+            theme::scaled_px(self.basket_size(BasketPlace::Right, cx)),
+            window,
+        );
         let edge = Splitter::new("basket-right-edge", gpui::CursorStyle::ResizeColumn)
             .dragging(self.dividers.basket)
             .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
@@ -214,7 +410,7 @@ impl Workspace {
                 cx.notify();
             }))
             .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.basket_live_size = None;
+                this.basket.live_size = None;
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(|settings| settings.basket_right_width = 0., cx);
                 });
@@ -224,7 +420,7 @@ impl Workspace {
                 let base = (f32::from(window.viewport_size().width) - f32::from(e.position.x))
                     * 100.
                     / theme::scale_pct() as f32;
-                this.basket_live_size = Some(base.clamp(RIGHT_MIN, RIGHT_MAX));
+                this.basket.live_size = Some(base.clamp(RIGHT_MIN, RIGHT_MAX));
                 cx.notify();
             }))
             .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
@@ -241,7 +437,13 @@ impl Workspace {
                 .flex_none()
                 .h_full()
                 .w(width)
-                .child(self.render_basket_panel(BasketPlace::Right, cx))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .overflow_hidden()
+                        .child(self.render_basket_panel(BasketPlace::Right, cx)),
+                )
                 .child(edge)
                 .into_any_element(),
         )
@@ -366,7 +568,7 @@ impl Workspace {
             .quiet()
             .into_div()
             .on_click(cx.listener(|this, _, _, cx| {
-                this.basket_panel_open = false;
+                this.basket.open = false;
                 cx.notify();
             }))
             .into_any_element();
@@ -413,7 +615,7 @@ impl Workspace {
         let total = items.len();
         let has_pick = items
             .iter()
-            .any(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)));
+            .any(|item| !item.missing && self.basket.selected.contains(&folder_key(&item.path)));
         div()
             .flex_none()
             .px(theme::s_12())
@@ -435,7 +637,7 @@ impl Workspace {
                         .shelf()
                         .items()
                         .iter()
-                        .find(|item| this.basket_selected.contains(&folder_key(&item.path)))
+                        .find(|item| this.basket.selected.contains(&folder_key(&item.path)))
                         .map(|item| item.path.clone());
                     if let Some(path) = path {
                         this.reveal_from_shelf(path, window, cx);
@@ -470,7 +672,7 @@ impl Workspace {
                 total == 0,
                 cx,
                 |this, _, cx| {
-                    this.basket_selected.clear();
+                    this.basket.selected.clear();
                     ShelfStore::global(cx).update(cx, ShelfStore::clear);
                     cx.notify();
                 },
@@ -501,7 +703,7 @@ impl Workspace {
             ShelfStore::global_ref(cx).map_or_default(|store| store.shelf().items().to_vec());
         let picked: Vec<PathBuf> = items
             .iter()
-            .filter(|item| !item.missing && self.basket_selected.contains(&folder_key(&item.path)))
+            .filter(|item| !item.missing && self.basket.selected.contains(&folder_key(&item.path)))
             .map(|item| item.path.clone())
             .collect();
         if picked.is_empty() {
@@ -516,11 +718,11 @@ impl Workspace {
     }
 
     fn basket_pick(&mut self, key: String, cx: &mut Context<Self>) {
-        if self.basket_selected.contains(&key) && self.basket_selected.len() == 1 {
-            self.basket_selected.clear();
+        if self.basket.selected.contains(&key) && self.basket.selected.len() == 1 {
+            self.basket.selected.clear();
         } else {
-            self.basket_selected.clear();
-            self.basket_selected.insert(key);
+            self.basket.selected.clear();
+            self.basket.selected.insert(key);
         }
         cx.notify();
     }
@@ -580,7 +782,7 @@ impl Workspace {
 
     fn basket_tile(&self, item: ShelfItem, cx: &mut Context<Self>) -> AnyElement {
         let key = folder_key(&item.path);
-        let on = self.basket_selected.contains(&key);
+        let on = self.basket.selected.contains(&key);
         let name = item_name(&item);
         let missing = item.missing;
         let path = item.path.clone();
@@ -665,7 +867,7 @@ impl Workspace {
 
     fn basket_row(&self, item: ShelfItem, cx: &mut Context<Self>) -> AnyElement {
         let key = folder_key(&item.path);
-        let on = self.basket_selected.contains(&key);
+        let on = self.basket.selected.contains(&key);
         let name = item_name(&item);
         let parent = item
             .path
@@ -746,7 +948,7 @@ impl Workspace {
             MouseButton::Left,
             cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.basket_selected.remove(&folder_key(&path));
+                this.basket.selected.remove(&folder_key(&path));
                 ShelfStore::global(cx).update(cx, |store, cx| store.remove(&path, cx));
                 cx.notify();
             }),
@@ -762,10 +964,49 @@ fn item_name(item: &ShelfItem) -> String {
     )
 }
 
+/// Whether the pointer is fully over the peek button, not just grazing its
+/// edge: inside its bounds by a small margin on every side. Only then does
+/// the basket open, so dragging along the window's bottom edge past the
+/// button does not spring it open.
+fn fully_over(bounds: Bounds<Pixels>, pos: Point<Pixels>) -> bool {
+    let inset = theme::scaled_px(6.);
+    pos.x > bounds.left() + inset
+        && pos.x < bounds.right() - inset
+        && pos.y > bounds.top() + inset
+        && pos.y < bounds.bottom() - inset
+}
+
 fn item_visual(item: &ShelfItem, size: gpui::Pixels) -> AnyElement {
     if item.is_dir {
         kind_icon(FileKind::Folder, size)
     } else {
         path_icon(&item.path, size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fully_over;
+    use gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn only_a_pointer_fully_over_the_peek_button_opens_it() {
+        // The button as drawn: 168 wide, 40 tall, its bottom 16 above the edge.
+        let button = Bounds::new(point(px(416.), px(644.)), size(px(168.), px(40.)));
+        assert!(fully_over(button, button.center()), "the middle opens");
+        assert!(
+            fully_over(button, point(px(430.), px(660.))),
+            "well inside opens"
+        );
+        for edge in [
+            point(px(417.), px(664.)), // grazing the left edge
+            point(px(583.), px(664.)), // grazing the right edge
+            point(px(500.), px(645.)), // grazing the top edge
+            point(px(500.), px(683.)), // grazing the bottom edge
+            point(px(500.), px(700.)), // below it, at the window edge
+            point(px(100.), px(664.)), // beside it
+        ] {
+            assert!(!fully_over(button, edge), "{edge:?} must not open");
+        }
     }
 }

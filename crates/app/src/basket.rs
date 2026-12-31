@@ -335,6 +335,14 @@ fn place_row(cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
         .into_any_element()
 }
 
+/// Whether the separate basket window is open now. Its slot keeps a stale handle
+/// after the user closes it with the window buttons, so the handle is asked.
+pub(crate) fn is_open(cx: &mut App) -> bool {
+    cx.try_global::<OpenBasket>()
+        .and_then(|slot| slot.0)
+        .is_some_and(|open| open.update(cx, |_, _, _| {}).is_ok())
+}
+
 /// Closes the separate basket window, if it is open (the basket moved into a panel).
 pub(crate) fn close(cx: &mut App) {
     if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0) {

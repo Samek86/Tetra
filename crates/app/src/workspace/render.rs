@@ -2,8 +2,8 @@
 //! them, and the tabs on top.
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, MouseUpEvent, Window, div,
-    prelude::*, px,
+    AnyElement, App, ClickEvent, Context, DragMoveEvent, ExternalPaths, MouseButton,
+    MouseDownEvent, MouseUpEvent, Window, div, prelude::*, px,
 };
 
 use super::tooltips::{note_drop, note_menu_open};
@@ -324,6 +324,23 @@ impl Render for Workspace {
             .on_modifiers_changed(|_, window, cx| {
                 crate::explorer::keys_changed_mid_drag(window, cx);
             })
+            // A file drag running over the window raises the closed basket's
+            // peek button (`basket_panel.rs`); every drag move is heard here.
+            .on_drag_move(cx.listener(
+                |this, e: &DragMoveEvent<crate::explorer::DraggedFiles>, _, cx| {
+                    let dragged = e.drag(cx);
+                    this.note_file_drag_for_basket(
+                        dragged.shelf.is_some(),
+                        dragged.recycled.is_some(),
+                        cx,
+                    );
+                },
+            ))
+            .on_drag_move(cx.listener(
+                |this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    this.note_file_drag_for_basket(false, false, cx);
+                },
+            ))
             .child(body)
             .child(Self::watch_pointer_exit(cx))
             .children(self.render_split_drop_zone(cx))
@@ -349,6 +366,9 @@ impl Render for Workspace {
             })
             .children(self.render_drag_out_watch(cx))
             .children(Self::render_drag_end_watch(cx))
+            // While files are dragged and the basket is closed, its button
+            // peeks at the bottom centre (`basket_panel.rs`).
+            .children(self.render_basket_peek(cx))
             .children(self.render_tab_drop_watch(cx))
             .children(editor)
             .children(sidebar_menu)
@@ -524,7 +544,7 @@ impl Workspace {
             columns = columns.children(bookmarks_tree.take());
         }
         // The file basket's right panel is the window's outermost right column.
-        columns = columns.children(self.render_basket_right(cx));
+        columns = columns.children(self.render_basket_right(window, cx));
         // The resize edges are over the columns, so they start under the title row with them.
         let columns = columns
             .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
@@ -545,7 +565,7 @@ impl Workspace {
             .child(columns)
             // The file basket's bottom panel: full width under every column and pane,
             // the favorites, the vertical tabs and the status rows included.
-            .children(self.render_basket_bottom(cx))
+            .children(self.render_basket_bottom(window, cx))
             .into_any_element()
     }
 

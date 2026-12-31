@@ -47,6 +47,7 @@ enum Target {
     MarkdownViewer,
     Home,
     Basket,
+    BasketPeek,
     Watch,
     Onboarding,
     SplitDropTint,
@@ -83,6 +84,7 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "markdown-viewer" => Target::MarkdownViewer,
         "home" => Target::Home,
         "basket" => Target::Basket,
+        "basket-peek" => Target::BasketPeek,
         "watch" => Target::Watch,
         "onboarding" => Target::Onboarding,
         "split-drop-tint" => Target::SplitDropTint,
@@ -139,6 +141,11 @@ impl Workspace {
             Target::CommandPalette => self.open_command_palette(&OpenCommandPalette, window, cx),
             Target::Home => self.open_home(false, window, cx),
             Target::Basket => self.show_file_basket(cx),
+            // The closed basket's peek button, held up with no drag behind it.
+            Target::BasketPeek => {
+                self.basket.peek = true;
+                cx.notify();
+            }
             Target::Watch => self.open_watch(cx),
             Target::Onboarding => self.open_welcome(true, None, window, cx),
             Target::SplitDropTint => self.open_split_drop_tint(window, cx),
@@ -341,6 +348,7 @@ impl Workspace {
             | Target::CommandPalette
             | Target::Home
             | Target::Basket
+            | Target::BasketPeek
             | Target::Watch
             | Target::Onboarding
             | Target::SplitDropTint => {}
@@ -414,6 +422,7 @@ mod tests {
             ("pdf-viewer", Target::PdfViewer),
             ("home", Target::Home),
             ("basket", Target::Basket),
+            ("basket-peek", Target::BasketPeek),
             ("watch", Target::Watch),
             ("onboarding", Target::Onboarding),
             ("split-drop-tint", Target::SplitDropTint),

@@ -487,6 +487,23 @@ const MENU_KEYS: &[&str] = &[
     "up", "down", "home", "end", "left", "right", "enter", "escape",
 ];
 
+/// The file basket panel inside a window (`basket_panel.rs`).
+#[derive(Default)]
+pub(crate) struct BasketPanelState {
+    /// Whether it is open (only while its remembered place is a panel).
+    pub(crate) open: bool,
+    /// A file drag is running while the basket is closed: its button peeks at the
+    /// window's bottom centre. Cleared when the drag ends.
+    pub(crate) peek: bool,
+    /// The panel just opened: it slides in from its edge over `motion::BASE`.
+    pub(crate) open_cue: crate::motion::Cue,
+    /// The item picked in it, if any.
+    pub(crate) selected: std::collections::HashSet<String>,
+    /// Its size while its edge is dragged (height at the bottom, width on the
+    /// right, at 100% scale); saved to the settings when the drag ends.
+    pub(crate) live_size: Option<f32>,
+}
+
 pub(crate) struct Workspace {
     services: Services,
     tabs: Vec<Tab>,
@@ -499,14 +516,9 @@ pub(crate) struct Workspace {
     sidebar: Entity<sidebar::Sidebar>,
     /// The bookmarks bar's menus and edit box (`bookmarks_bar.rs`).
     bookmarks: bookmarks_bar::BookmarksUi,
-    /// The file basket panel inside this window (`basket_panel.rs`): whether it is open
-    /// (only while its remembered place is a panel) and the item picked in it, if any.
-    /// The separate basket window keeps its own pick.
-    basket_panel_open: bool,
-    basket_selected: std::collections::HashSet<String>,
-    /// The basket panel's size while its edge is dragged (height at the bottom, width on
-    /// the right, at 100% scale); saved to the settings when the drag ends.
-    basket_live_size: Option<f32>,
+    /// The file basket panel inside this window (`basket_panel.rs`). The separate
+    /// basket window keeps its own pick.
+    basket: BasketPanelState,
     /// The window's small menu while open: a heading's or a bar's, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).
     menu: Option<sidebar::SidebarMenu>,
@@ -804,9 +816,7 @@ impl Workspace {
             active: 0,
             sidebar,
             bookmarks: bookmarks_bar::BookmarksUi::default(),
-            basket_panel_open: false,
-            basket_selected: std::collections::HashSet::new(),
-            basket_live_size: None,
+            basket: BasketPanelState::default(),
             menu: None,
             sub_menu: None,
             place_menu: None,

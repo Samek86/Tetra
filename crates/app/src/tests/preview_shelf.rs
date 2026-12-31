@@ -1547,3 +1547,112 @@ fn the_basket_panel_remembers_its_place(cx: &mut TestAppContext) {
     });
     assert_eq!(place, crate::settings::BasketPlace::Right);
 }
+
+/// Dragging files while the basket is closed raises its button at the window's
+/// bottom centre, whole and readable. Grazing its edge does not open the
+/// basket; moving fully over it opens the bottom panel, files let go there
+/// join the basket, and it stays open after the drag until closed.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dragging_files_raises_the_basket_peek_button(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 5), file("b.txt", 5)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("basket-peek").is_none(),
+        "no drag, no button"
+    );
+    assert!(cx.debug_bounds("file-basket-bottom").is_none());
+    let viewport = cx.update(|window, _| window.viewport_size());
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+
+    // Press on a.txt and move far enough to start the drag.
+    let start = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        start + point(px(30.), px(4.)),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    let peek = cx.debug_bounds("basket-peek").expect("peek button");
+    // The whole button is inside the window, label included, at the bottom
+    // centre: nothing is clipped by the window's edge.
+    assert!(
+        peek.left() > px(0.) && peek.right() < viewport.width,
+        "{peek:?}"
+    );
+    assert!(
+        peek.top() > px(0.) && peek.bottom() < viewport.height,
+        "{peek:?}"
+    );
+    assert!(peek.size.height >= px(36.), "{peek:?}");
+    let centre = (peek.left() + peek.right()) / 2.;
+    assert!(
+        (centre - viewport.width / 2.).abs() < px(2.),
+        "centred: {peek:?} in {viewport:?}"
+    );
+
+    // Grazing the button's edge does not open the basket.
+    cx.simulate_mouse_move(
+        point(peek.left() + px(2.), peek.center().y),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("file-basket-bottom").is_none(),
+        "an edge graze must not open the basket"
+    );
+    assert!(cx.debug_bounds("basket-peek").is_some(), "still peeking");
+
+    // Fully over the button, the basket opens as the bottom panel.
+    cx.simulate_mouse_move(peek.center(), Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    let panel = cx
+        .debug_bounds("file-basket-bottom")
+        .expect("bottom panel opens fully over the button");
+    assert!(cx.debug_bounds("basket-peek").is_none(), "button gives way");
+
+    // Let go on the open panel: the file joins the basket, and the panel
+    // stays open after the drag ends.
+    cx.simulate_mouse_move(panel.center(), Some(MouseButton::Left), Modifiers::none());
+    cx.simulate_mouse_up(panel.center(), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    let held: Vec<PathBuf> = cx.update(|_, cx| {
+        ShelfStore::global(cx)
+            .read(cx)
+            .shelf()
+            .items()
+            .iter()
+            .map(|item| item.path.clone())
+            .collect()
+    });
+    assert_eq!(held, [PathBuf::from(r"C:\p\a.txt")]);
+    assert!(
+        cx.debug_bounds("file-basket-bottom").is_some(),
+        "stays open until the user closes it"
+    );
+    // Dragging to the bottom button chose the bottom panel, and it is remembered.
+    let place = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .basket_place
+    });
+    assert_eq!(place, crate::settings::BasketPlace::Bottom);
+
+    // The close button closes it.
+    let close = cx
+        .debug_bounds("basket-panel-close")
+        .expect("close button")
+        .center();
+    cx.simulate_mouse_down(close, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(close, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-basket-bottom").is_none(), "closed");
+}
