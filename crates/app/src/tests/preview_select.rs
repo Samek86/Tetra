@@ -453,3 +453,247 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
         );
     });
 }
+
+/// A `.docx` of plain paragraphs, one distinct line after another, for the
+/// MiruOffice selection and viewer tests below.
+fn office_doc() -> Vec<u8> {
+    let body: String = (0..12)
+        .map(|n| {
+            format!(
+                "<w:p><w:r><w:t>Line{n} alpha beta gamma delta epsilon zeta eta theta</w:t></w:r></w:p>"
+            )
+        })
+        .collect();
+    arke_core::office::fixtures::docx(&body)
+}
+
+/// A folder holding only the Office file `name`, preview pane on and the file
+/// selected, waiting until MiruOffice's entity is the preview body.
+fn office_previewed<'a>(
+    cx: &'a mut TestAppContext,
+    shell: Arc<FakeShell>,
+    name: &str,
+    doc: Vec<u8>,
+) -> (Entity<Explorer>, &'a mut VisualTestContext) {
+    let dir = r"C:\sel";
+    let fs = FakeFs::new();
+    fs.insert_dir(dir, vec![file(name, doc.len() as u64)]);
+    fs.set_content(Path::new(dir).join(name), doc);
+    let (view, cx) = setup(cx, fs, shell, dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    cx.simulate_resize(gpui::size(px(1500.), px(900.)));
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.preview_pane = true, cx));
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "the office preview", |v, cx| {
+        matches!(
+            v.preview.read(cx).shown().map(|p| &p.body),
+            Some(PreviewBody::Office(_))
+        )
+    });
+    cx.run_until_parked();
+    (view, cx)
+}
+
+/// Dragging over a MiruOffice document in the pane selects its text, and
+/// Ctrl+C puts that text (not the file) on the clipboard. The entity parses
+/// on a background executor, so the drag is retried until the page is there.
+#[gpui::test]
+fn dragging_over_an_office_document_selects_and_ctrl_c_copies(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = office_previewed(cx, Arc::clone(&shell), "report.docx", office_doc());
+    let frame = drawn(cx, "preview-frame");
+    let from = frame.origin + point(px(48.), px(64.));
+    let to = point(frame.right() - px(24.), frame.top() + px(260.));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let text = loop {
+        drag(cx, from, to);
+        cx.simulate_keystrokes("ctrl-c");
+        cx.run_until_parked();
+        let text = cx
+            .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .unwrap_or_default();
+        if text.contains("alpha") {
+            break text;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no office text copied; clipboard held {text:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        text.contains("beta"),
+        "the drag took a run of text: {text:?}"
+    );
+    assert!(
+        shell.clipboard().is_none(),
+        "Ctrl+C copied the text, not the file"
+    );
+
+    // The same in Quick Look: a drag over the document selects there too,
+    // Quick Look stays open, and Ctrl+C copies the text again.
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
+    });
+    // The document has the keyboard; Escape hands it back to the list
+    // without clearing the file selection, so Space opens Quick Look.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(view.update(cx, |v, _| v.selection.len()), 1);
+    cx.simulate_keystrokes("space");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    cx.run_until_parked();
+    let stage = drawn(cx, "ql-stage");
+    drag(
+        cx,
+        stage.origin + point(px(120.), px(90.)),
+        point(stage.right() - px(120.), stage.top() + px(340.)),
+    );
+    assert!(view.update(cx, |v, _| v.quick_look.open), "still open");
+    cx.simulate_keystrokes("ctrl-c");
+    cx.run_until_parked();
+    let text = cx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        .unwrap_or_default();
+    assert!(
+        text.contains("alpha") && text.contains("beta"),
+        "Quick Look copied the dragged text: {text:?}"
+    );
+    assert!(shell.clipboard().is_none(), "no file on the clipboard");
+}
+
+/// Dragging over a MiruOffice workbook in the pane selects its cells, and
+/// Ctrl+C copies them tab-separated.
+#[gpui::test]
+fn dragging_over_an_office_workbook_copies_tab_separated(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let rows: String = (1..=8)
+        .map(|r| {
+            format!(
+                r#"<row r="{r}"><c r="A{r}" t="s"><v>0</v></c><c r="B{r}" t="s"><v>1</v></c><c r="C{r}"><v>{r}</v></c></row>"#
+            )
+        })
+        .collect();
+    let book = arke_core::office::fixtures::xlsx(&[("Data", &rows)], &["alpha", "beta"], "");
+    let (_view, cx) = office_previewed(cx, Arc::clone(&shell), "budget.xlsx", book);
+    let frame = drawn(cx, "preview-frame");
+    let from = frame.origin + point(px(16.), px(16.));
+    let to = point(frame.right() - px(16.), frame.top() + px(220.));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let text = loop {
+        drag(cx, from, to);
+        cx.simulate_keystrokes("ctrl-c");
+        cx.run_until_parked();
+        let text = cx
+            .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .unwrap_or_default();
+        if text.contains("alpha") {
+            break text;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no workbook text copied; clipboard held {text:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        text.contains("alpha\tbeta"),
+        "cells copy tab-separated: {text:?}"
+    );
+    assert!(shell.clipboard().is_none(), "no file on the clipboard");
+}
+
+/// Quick Look's info card for a file with no preview: in a short window the
+/// card is taller than the stage, and the wheel scrolls it so the Open
+/// button at its foot comes into view.
+#[gpui::test]
+fn the_info_card_scrolls_in_a_short_window(cx: &mut TestAppContext) {
+    use gpui::{ScrollDelta, ScrollEvent};
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = looking_at(cx, shell, "data.bin", |body| {
+        matches!(body, PreviewBody::Nothing)
+    });
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    cx.simulate_resize(gpui::size(px(900.), px(400.)));
+    cx.run_until_parked();
+    let card = drawn(cx, "ql-info-card");
+    let open = drawn(cx, "ql-info-open");
+    assert!(
+        open.bottom() > card.bottom(),
+        "the card overflows the stage to start with: open {open:?}, card {card:?}"
+    );
+    cx.simulate_event(ScrollEvent {
+        position: card.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),
+        ..ScrollEvent::default()
+    });
+    cx.run_until_parked();
+    let open = drawn(cx, "ql-info-open");
+    assert!(
+        open.bottom() <= card.bottom() + px(1.),
+        "the wheel brought the Open button into view: open {open:?}, card {card:?}"
+    );
+    assert!(view.update(cx, |v, _| v.quick_look.open), "still open");
+}
+
+/// "Open in Tetra" on an Office preview opens Tetra's own viewer window,
+/// maximized (full-window), and a drag there selects and copies its text.
+#[gpui::test]
+fn open_in_tetra_opens_the_office_viewer_full_window(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_view, cx) = office_previewed(cx, Arc::clone(&shell), "report.docx", office_doc());
+    let before = cx.update(|_, cx| cx.windows());
+    click_drawn(cx, "pane-office-open-tetra");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let window = loop {
+        cx.run_until_parked();
+        let found = cx
+            .update(|_, cx| cx.windows())
+            .into_iter()
+            .filter(|w| !before.contains(w))
+            .find_map(|w| w.downcast::<crate::office_viewer::OfficeViewerWindow>());
+        if let Some(window) = found {
+            break window;
+        }
+        assert!(Instant::now() < deadline, "the office viewer never opened");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let mut viewer = VisualTestContext::from_window(window.into(), &cx.cx);
+    viewer.run_until_parked();
+    assert!(viewer.window_maximized(), "the viewer opens full-window");
+    // The document loads and parses in the background; drag until its text
+    // is there to select, then Ctrl+C copies it.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let text = loop {
+        let from = point(px(160.), px(160.));
+        let to = point(px(760.), px(420.));
+        viewer.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        viewer.run_until_parked();
+        viewer.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        viewer.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        viewer.run_until_parked();
+        viewer.simulate_keystrokes("ctrl-c");
+        viewer.run_until_parked();
+        let text = viewer
+            .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .unwrap_or_default();
+        if text.contains("alpha") {
+            break text;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no office text copied in the viewer; clipboard held {text:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        text.contains("beta"),
+        "the drag took a run of text: {text:?}"
+    );
+    assert!(shell.clipboard().is_none(), "no file on the clipboard");
+    viewer.simulate_keystrokes("escape");
+    viewer.run_until_parked();
+}

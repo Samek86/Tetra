@@ -563,8 +563,11 @@ impl Explorer {
         self.space_preview(cx);
     }
 
-    /// Esc: clears the filter first, then the selection.
-    pub(super) fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
+    /// Esc: clears the filter first, then the selection. From inside an Office
+    /// document in the pane (which took the keyboard when clicked, for text
+    /// selection) it first hands the keyboard back to the list, so the file
+    /// selection survives and Space and the arrows work again.
+    pub(super) fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
         if self.close_view_options(cx) || self.close_sort_options(cx) || self.close_photo_jump(cx) {
             return;
         }
@@ -581,6 +584,15 @@ impl Explorer {
         }
         if self.quick_look.open {
             self.toggle_quick_look(cx);
+            return;
+        }
+        if !self.list_focus.is_focused(window)
+            && matches!(
+                self.preview.read(cx).shown().map(|p| &p.body),
+                Some(preview::PreviewBody::Office(_))
+            )
+        {
+            window.focus(&self.list_focus.clone(), cx);
             return;
         }
         if !self.query.is_empty() || self.search.mode {

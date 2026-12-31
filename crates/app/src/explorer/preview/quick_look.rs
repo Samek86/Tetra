@@ -973,12 +973,14 @@ impl PreviewPane {
             .map_or_else(|| t!("preview.no_preview").into_owned(), str::to_owned);
         let rows = self.look_info_rows(preview);
         // Scrolls when the card is shorter than the info: centered while it fits,
-        // reachable (the Open button included) when it doesn't.
-        div()
+        // reachable (the Open button included) when it doesn't. Tracked like the
+        // other Quick Look bodies, so the scrollbar shows there is more below.
+        let card = div()
             .id("ql-info-card")
             .debug_selector(|| "ql-info-card".to_owned())
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.previewer.look_scroll)
             .child(
                 div()
                     .min_h_full()
@@ -1034,9 +1036,19 @@ impl PreviewPane {
                                     )
                             })),
                     )
-                    .child(div().mt(theme::s_12()).child(open)),
+                    .child(
+                        div()
+                            .debug_selector(|| "ql-info-open".to_owned())
+                            .mt(theme::s_12())
+                            .child(open),
+                    ),
             )
-            .into_any_element()
+            .into_any_element();
+        Self::with_preview_scrollbar(
+            card,
+            &self.previewer.look_scroll,
+            &self.previewer.look_scrollbar,
+        )
     }
 
     /// Quick Look body: images fill the stage and zoom with the wheel, toggle actual size on click
