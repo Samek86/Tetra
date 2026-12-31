@@ -1077,6 +1077,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     ("spring.rs", 0, 1, "the Back buttons"),
     (
+        "workspace/basket_panel.rs",
+        0,
+        1,
+        "the basket peek button: files into the basket",
+    ),
+    (
         "workspace/menuprefs.rs",
         1,
         0,

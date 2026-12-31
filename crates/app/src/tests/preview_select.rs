@@ -457,13 +457,14 @@ fn office_document_keys_are_the_documents_not_the_files(cx: &mut TestAppContext)
 /// A `.docx` of plain paragraphs, one distinct line after another, for the
 /// MiruOffice selection and viewer tests below.
 fn office_doc() -> Vec<u8> {
-    let body: String = (0..12)
-        .map(|n| {
-            format!(
-                "<w:p><w:r><w:t>Line{n} alpha beta gamma delta epsilon zeta eta theta</w:t></w:r></w:p>"
-            )
-        })
-        .collect();
+    use std::fmt::Write as _;
+    let body: String = (0..12).fold(String::new(), |mut body, n| {
+        let _ = write!(
+            body,
+            "<w:p><w:r><w:t>Line{n} alpha beta gamma delta epsilon zeta eta theta</w:t></w:r></w:p>"
+        );
+        body
+    });
     arke_core::office::fixtures::docx(&body)
 }
 
@@ -570,13 +571,14 @@ fn dragging_over_an_office_document_selects_and_ctrl_c_copies(cx: &mut TestAppCo
 #[gpui::test]
 fn dragging_over_an_office_workbook_copies_tab_separated(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
-    let rows: String = (1..=8)
-        .map(|r| {
-            format!(
-                r#"<row r="{r}"><c r="A{r}" t="s"><v>0</v></c><c r="B{r}" t="s"><v>1</v></c><c r="C{r}"><v>{r}</v></c></row>"#
-            )
-        })
-        .collect();
+    use std::fmt::Write as _;
+    let rows: String = (1..=8).fold(String::new(), |mut rows, r| {
+        let _ = write!(
+            rows,
+            r#"<row r="{r}"><c r="A{r}" t="s"><v>0</v></c><c r="B{r}" t="s"><v>1</v></c><c r="C{r}"><v>{r}</v></c></row>"#
+        );
+        rows
+    });
     let book = arke_core::office::fixtures::xlsx(&[("Data", &rows)], &["alpha", "beta"], "");
     let (_view, cx) = office_previewed(cx, Arc::clone(&shell), "budget.xlsx", book);
     let frame = drawn(cx, "preview-frame");

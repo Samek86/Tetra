@@ -1578,6 +1578,13 @@ fn dragging_files_raises_the_basket_peek_button(cx: &mut TestAppContext) {
         Some(MouseButton::Left),
         Modifiers::none(),
     );
+    // The first move starts the drag; the next one is the first drag move the
+    // window hears, and it raises the button.
+    cx.simulate_mouse_move(
+        start + point(px(40.), px(4.)),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
     cx.run_until_parked();
     let peek = cx.debug_bounds("basket-peek").expect("peek button");
     // The whole button is inside the window, label included, at the bottom
