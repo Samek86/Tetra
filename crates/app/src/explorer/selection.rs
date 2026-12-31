@@ -586,12 +586,7 @@ impl Explorer {
             self.toggle_quick_look(cx);
             return;
         }
-        if !self.list_focus.is_focused(window)
-            && matches!(
-                self.preview.read(cx).shown().map(|p| &p.body),
-                Some(preview::PreviewBody::Office(_))
-            )
-        {
+        if !self.list_focus.is_focused(window) && self.preview.read(cx).shows_office() {
             window.focus(&self.list_focus.clone(), cx);
             return;
         }

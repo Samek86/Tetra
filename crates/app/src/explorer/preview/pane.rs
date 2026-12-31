@@ -696,6 +696,15 @@ impl PreviewPane {
                 == Some(crate::open_choices::OpenKind::Office)
     }
 
+    /// Whether the item on screen is a MiruOffice document (its entity takes
+    /// the keyboard when clicked, for text selection).
+    pub(in crate::explorer) fn shows_office(&self) -> bool {
+        matches!(
+            self.preview.as_ref().map(|preview| &preview.body),
+            Some(PreviewBody::Office(_))
+        )
+    }
+
     pub(super) fn office_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
         Self::open_buttons(prefix, ViewerKind::Office, cx)
     }
