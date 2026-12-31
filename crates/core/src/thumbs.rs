@@ -293,6 +293,27 @@ impl Thumbnail {
         }
     }
 
+    /// This picture shrunk so its longest side is at most `max_side`, aspect kept;
+    /// already that small (or not whole), it is returned as it is. For a small copy
+    /// of a picture already decoded larger, instead of decoding the file again —
+    /// a HEIC thumbnail otherwise costs a whole HEVC decode.
+    #[must_use]
+    pub fn shrunk(&self, max_side: u32) -> Self {
+        if !self.is_whole() || (self.width <= max_side && self.height <= max_side) {
+            return self.clone();
+        }
+        let Some(rgba) = image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
+        else {
+            return self.clone();
+        };
+        let small = fit(DynamicImage::ImageRgba8(rgba), max_side).to_rgba8();
+        Self {
+            width: small.width(),
+            height: small.height(),
+            rgba: small.into_raw(),
+        }
+    }
+
     /// Draws `overlay` (RGBA, straight alpha) over the bottom-left square of this picture, `side`
     /// pixels wide (at most the whole picture), stretched or shrunk to it: each pixel takes the
     /// average of the overlay pixels it covers, weighted by their alpha, so the edges of a 256 px
@@ -1648,6 +1669,26 @@ mod tests {
         let mut avif = bytes.to_vec();
         avif[8..12].copy_from_slice(b"avif");
         assert!(!is_heic(&avif), "AVIF is not HEIC");
+    }
+
+    /// A decoded picture shrinks to a strip thumbnail without decoding the file
+    /// again; one already small enough is untouched.
+    #[test]
+    fn a_decoded_picture_shrinks_to_a_thumbnail() {
+        let big = Thumbnail {
+            width: 1280,
+            height: 960,
+            rgba: vec![200; 1280 * 960 * 4],
+        };
+        let small = big.shrunk(144);
+        assert_eq!((small.width, small.height), (144, 108));
+        assert!(small.rgba.iter().all(|&v| v == 200));
+        let already = Thumbnail {
+            width: 100,
+            height: 50,
+            rgba: vec![7; 100 * 50 * 4],
+        };
+        assert_eq!(already.shrunk(144), already);
     }
 
     /// A preview header claiming an enormous size is refused, not allocated: the

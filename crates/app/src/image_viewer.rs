@@ -481,10 +481,27 @@ fn strip_window(len: usize, index: usize) -> (usize, usize) {
     }
 }
 
-/// Where `index` sits among the strip's children, which is what `scroll_to_item` counts:
-/// the window's first picture is child 0, not picture `from` of the folder.
+/// Where `index` sits among the strip's children: the window's first picture is
+/// child 0, not picture `from` of the folder.
 fn strip_scroll_index(len: usize, index: usize) -> usize {
     index - strip_window(len, index).0
+}
+
+/// One strip thumbnail's width; the strip's padding and gap are the theme's `s_12`/`s_8`.
+const THUMB_W: f32 = 72.;
+
+/// The strip's scroll offset (negative, as GPUI counts it) that puts child `child` of
+/// `count` in the middle of a `viewport_w`-wide strip, clamped at both ends so the
+/// first and last pictures sit against the edge instead of past it. GPUI's own
+/// `scroll_to_item` only scrolls the least that makes the child visible, which left
+/// the current picture stuck at whichever edge it entered from.
+fn strip_center_offset(child: usize, count: usize, viewport_w: f32, pad: f32, gap: f32) -> f32 {
+    if count == 0 || viewport_w <= 0. {
+        return 0.;
+    }
+    let content = pad * 2. + count as f32 * THUMB_W + (count - 1) as f32 * gap;
+    let center = pad + child as f32 * (THUMB_W + gap) + THUMB_W / 2.;
+    -(center - viewport_w / 2.).clamp(0., (content - viewport_w).max(0.))
 }
 
 /// The scale that fits a `w`×`h` picture in a `stage_w`×`stage_h` stage. Not clamped to
@@ -850,21 +867,67 @@ impl ImageViewerWindow {
             thumb_steps.push(radius);
             thumb_steps.push(-radius);
         }
-        self.pending_thumbs = thumb_steps
+        let candidates: Vec<(isize, Sibling)> = thumb_steps
             .into_iter()
             .filter_map(|step| self.sibling_at(step).map(|sibling| (step, sibling)))
             .filter(|(step, sibling)| {
                 // The current picture itself was opened explicitly, placeholder or not:
                 // its strip thumbnail may be read. Neighbours may not.
-                (*step == 0 || sibling.background)
-                    && seen.insert(sibling.path.clone())
-                    && !self.thumbs.contains(&sibling.path)
-                    && !self.thumb_in_flight.contains_key(&sibling.path)
-                    && !self.failed.contains(&sibling.fail_key(true))
+                (*step == 0 || sibling.background) && seen.insert(sibling.path.clone())
             })
-            .map(|(_, sibling)| sibling)
             .collect();
+        self.pending_thumbs.clear();
+        for (_, sibling) in candidates {
+            if self.thumbs.contains(&sibling.path)
+                || self.thumb_in_flight.contains_key(&sibling.path)
+                || self.failed.contains(&sibling.fail_key(true))
+            {
+                continue;
+            }
+            // A picture already decoded for the stage (the current one, a prefetched
+            // neighbour) gives its strip thumbnail by shrinking that frame: decoding
+            // the file again for 144px costs a whole HEVC decode for a HEIC, and the
+            // big-decode lock made the strip queue behind the prefetches.
+            if let Some(loaded) = self.cache.map.get(&sibling.path).cloned() {
+                self.fill_thumb(&sibling.path, &loaded, cx);
+                continue;
+            }
+            // Queued or running as a prefetch: its completion fills the thumbnail
+            // the same way, so no second decode of the same file starts.
+            if self.in_flight.contains_key(&sibling.path)
+                || self
+                    .pending_prefetch
+                    .iter()
+                    .any(|queued| queued.path == sibling.path)
+            {
+                continue;
+            }
+            self.pending_thumbs.push_back(sibling);
+        }
         self.pump(cx);
+    }
+
+    /// The strip thumbnail for a picture already decoded at stage size, shrunk from
+    /// that frame rather than decoded from the file again. A placeholder (1×1) is
+    /// replaced; a real thumbnail already there is kept.
+    fn fill_thumb(&mut self, path: &Path, loaded: &Loaded, cx: &mut Context<Self>) {
+        if let Some(existing) = self.thumbs.get(path) {
+            let size = existing.size(0);
+            if size.width.0 > 1 || size.height.0 > 1 {
+                return;
+            }
+        }
+        let Some(image) = loaded
+            .frames
+            .first()
+            .map(|frame| frame.thumb.shrunk(THUMB_SIDE))
+            .and_then(crate::media::to_render_image)
+        else {
+            return;
+        };
+        for dropped in self.thumbs.insert(path.to_path_buf(), image, &self.path()) {
+            crate::media::drop_image_later(dropped, cx);
+        }
     }
 
     /// Starts queued background work up to its concurrency bound, prefetch before
@@ -897,6 +960,12 @@ impl ImageViewerWindow {
                 || self.thumb_in_flight.contains_key(&sibling.path)
                 || self.failed.contains(&sibling.fail_key(true))
             {
+                continue;
+            }
+            // Decoded for the stage since it queued: shrink that frame instead of
+            // decoding the file a second time for the strip.
+            if let Some(loaded) = self.cache.map.get(&sibling.path).cloned() {
+                self.fill_thumb(&sibling.path, &loaded, cx);
                 continue;
             }
             let key = sibling.fail_key(true);
@@ -1160,6 +1229,8 @@ impl ImageViewerWindow {
         }
         if let Some(loaded) = loaded {
             self.failed.remove(&key);
+            // Its strip thumbnail comes from this decode, not a second one.
+            self.fill_thumb(&path, &loaded, cx);
             let current = self.path();
             let siblings = self.siblings.clone();
             self.cache.insert(path, loaded, &current, &siblings);
@@ -1170,7 +1241,9 @@ impl ImageViewerWindow {
             self.prefetch(cx);
         } else {
             remember_failed(&mut self.failed, key);
-            self.pump(cx);
+            // The thumbnail was waiting on this decode; rebuilding the queues asks
+            // for it on its own (and remembers that failure separately).
+            self.prefetch(cx);
         }
     }
 
@@ -1184,6 +1257,8 @@ impl ImageViewerWindow {
                         .position(|sibling| sibling.path == path)
                         .unwrap_or(0);
                     self.siblings = list;
+                    // Opened mid-folder: the strip starts with this picture centred.
+                    self.center_strip();
                     self.prefetch(cx);
                 }
             }
@@ -1276,8 +1351,7 @@ impl ImageViewerWindow {
         self.index = (self.index.cast_signed() + count)
             .rem_euclid(len)
             .cast_unsigned();
-        self.thumb_scroll
-            .scroll_to_item(strip_scroll_index(self.siblings.len(), self.index));
+        self.center_strip();
         self.load_current(cx);
         cx.notify();
     }
@@ -1285,11 +1359,33 @@ impl ImageViewerWindow {
     fn go_to(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.siblings.len() && index != self.index {
             self.index = index;
-            self.thumb_scroll
-                .scroll_to_item(strip_scroll_index(self.siblings.len(), self.index));
+            self.center_strip();
             self.load_current(cx);
             cx.notify();
         }
+    }
+
+    /// Scrolls the thumbnail strip so the current picture's thumbnail is in its
+    /// middle (clamped at the ends), not merely visible at an edge.
+    fn center_strip(&self) {
+        let (from, to) = strip_window(self.siblings.len(), self.index);
+        // The strip spans the window like the stage does; before its first paint the
+        // handle has no bounds yet, so the stage's width stands in.
+        let viewport = f32::from(self.thumb_scroll.bounds().size.width);
+        let viewport = if viewport > 0. {
+            viewport
+        } else {
+            f32::from(self.stage.get().size.width)
+        };
+        let x = strip_center_offset(
+            strip_scroll_index(self.siblings.len(), self.index),
+            to - from,
+            viewport,
+            f32::from(theme::s_12()),
+            f32::from(theme::s_8()),
+        );
+        let offset = self.thumb_scroll.offset();
+        self.thumb_scroll.set_offset(point(px(x), offset.y));
     }
 
     fn toggle_slideshow(&mut self, cx: &mut Context<Self>) {
@@ -1883,7 +1979,7 @@ impl ImageViewerWindow {
                 div()
                     .id(SharedString::from(format!("image-viewer-thumb-{at}")))
                     .flex_none()
-                    .w(px(72.))
+                    .w(px(THUMB_W))
                     .h(px(56.))
                     .rounded(theme::r_4())
                     .overflow_hidden()
@@ -2374,6 +2470,23 @@ mod tests {
         assert_eq!(strip_window(300, 299), (179, 300));
         assert_eq!(strip_scroll_index(300, 299), 120);
         assert_eq!(strip_window(201, 200), (80, 201));
+    }
+
+    #[test]
+    fn the_strip_centres_the_current_thumbnail() {
+        // 50 thumbnails of 72 with 8 gap and 12 padding in an 1100-wide strip:
+        // child 25's centre (12 + 25*80 + 36 = 2048) lands at 550.
+        assert_eq!(strip_center_offset(25, 50, 1100., 12., 8.), -1498.);
+        // The ends clamp instead of scrolling past the content.
+        assert_eq!(strip_center_offset(0, 50, 1100., 12., 8.), 0.);
+        let content = 24. + 50. * 72. + 49. * 8.;
+        assert_eq!(
+            strip_center_offset(49, 50, 1100., 12., 8.),
+            -(content - 1100.)
+        );
+        // Everything fits: no scroll, wherever the current picture is.
+        assert_eq!(strip_center_offset(3, 5, 1100., 12., 8.), 0.);
+        assert_eq!(strip_center_offset(0, 0, 1100., 12., 8.), 0.);
     }
 
     #[test]
