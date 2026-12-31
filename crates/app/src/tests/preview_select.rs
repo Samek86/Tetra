@@ -625,6 +625,17 @@ fn the_info_card_scrolls_in_a_short_window(cx: &mut TestAppContext) {
         open.bottom() > card.bottom(),
         "the card overflows the stage to start with: open {open:?}, card {card:?}"
     );
+    // The tracked handle knows the overflow, so its scrollbar thumb draws:
+    // without this the card scrolls with nothing showing there is more.
+    let max = view.update(cx, |v, cx| {
+        v.preview.read(cx).previewer.look_scroll.max_offset().y
+    });
+    assert!(max > px(0.), "the scroll handle reports the overflow: {max:?}");
+    let bar = drawn(cx, "preview-scrollbar");
+    assert!(
+        bar.size.height >= card.size.height - px(1.) && bar.right() <= card.right() + px(1.),
+        "the scrollbar track spans the card: bar {bar:?}, card {card:?}"
+    );
     cx.simulate_event(ScrollEvent {
         position: card.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),

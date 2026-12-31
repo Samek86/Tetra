@@ -1258,7 +1258,16 @@ impl PreviewPane {
             .relative()
             .size_full()
             .child(body)
-            .child(crate::scrollbar::scrollbar(scroll.clone(), Rc::clone(drag)))
+            .child(
+                div()
+                    .debug_selector(|| "preview-scrollbar".to_owned())
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(crate::scrollbar::track_width())
+                    .child(crate::scrollbar::scrollbar(scroll.clone(), Rc::clone(drag))),
+            )
             .when_some(hdrag, |d, hdrag| {
                 d.child(crate::scrollbar::hscrollbar(
                     scroll.clone(),
