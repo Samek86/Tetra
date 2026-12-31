@@ -167,10 +167,13 @@ fn resource_strings(path: &Path) -> Option<ResourceStrings> {
     // block are common, and their strings are still there under another name.
     let pairs = query(r"\VarFileInfo\Translation").unwrap_or_default();
     let language = pairs.first().copied().unwrap_or(0x0409);
+    // A crafted Translation table must not make selection spin through
+    // millions of blocks; real files declare a handful of languages.
     let mut blocks: Vec<String> = pairs
         .as_chunks::<2>()
         .0
         .iter()
+        .take(32)
         .map(|pair| format!("{:04X}{:04X}", pair[0], pair[1]))
         .collect();
     for common in ["040904B0", "040904E4", "000004B0"] {

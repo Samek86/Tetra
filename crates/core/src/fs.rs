@@ -369,6 +369,36 @@ pub fn reading_fetches(path: &Path) -> bool {
     })
 }
 
+/// Whether reading `path` would download a cloud placeholder, following links
+/// by their recorded targets. Unlike [`reading_fetches`] a server path itself
+/// is allowed: browsing a share and previewing there is asked for, while a
+/// link that quietly leads to an online-only file must not download it on
+/// selection. Only attributes and link targets are read. Background thread.
+pub fn reading_downloads(path: &Path) -> bool {
+    const MAX_LINKS: usize = 40;
+    let attributes = |meta: &std::fs::Metadata| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt as _;
+            meta.file_attributes()
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = meta;
+            0
+        }
+    };
+    let mut current = path.to_path_buf();
+    for _ in 0..MAX_LINKS {
+        match first_link(&current, &attributes) {
+            FirstLink::None => return false,
+            FirstLink::Fetches => return true,
+            FirstLink::To(resolved) => current = resolved,
+        }
+    }
+    true
+}
+
 /// [`reading_fetches`] with how a path is told to be on a server and how an item's Windows
 /// attributes are read, so tests can name shares and placeholders that aren't there.
 fn reading_fetches_with(

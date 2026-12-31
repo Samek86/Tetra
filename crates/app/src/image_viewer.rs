@@ -880,16 +880,21 @@ impl ImageViewerWindow {
         for (_, sibling) in candidates {
             if self.thumbs.contains(&sibling.path)
                 || self.thumb_in_flight.contains_key(&sibling.path)
-                || self.failed.contains(&sibling.fail_key(true))
             {
                 continue;
             }
             // A picture already decoded for the stage (the current one, a prefetched
             // neighbour) gives its strip thumbnail by shrinking that frame: decoding
             // the file again for 144px costs a whole HEVC decode for a HEIC, and the
-            // big-decode lock made the strip queue behind the prefetches.
+            // big-decode lock made the strip queue behind the prefetches. This comes
+            // before the failed check: an earlier thumbnail failure must not keep a
+            // decoded frame's thumbnail black.
             if let Some(loaded) = self.cache.map.get(&sibling.path).cloned() {
+                self.failed.remove(&sibling.fail_key(true));
                 self.fill_thumb(&sibling.path, &loaded, cx);
+                continue;
+            }
+            if self.failed.contains(&sibling.fail_key(true)) {
                 continue;
             }
             // Queued or running as a prefetch: its completion fills the thumbnail
@@ -1149,9 +1154,14 @@ impl ImageViewerWindow {
                 {
                     show = Some(Arc::clone(&loaded));
                 }
+                self.fill_thumb(&path, &loaded, cx);
                 let current = self.path();
                 let siblings = self.siblings.clone();
                 self.cache.insert(path.clone(), loaded, &current, &siblings);
+            } else {
+                // The thumbnail queue was waiting on this decode; ask again on
+                // its own instead of leaving the strip black until navigation.
+                self.prefetch(cx);
             }
             if kind != JobKind::Current && generation == self.full_generation {
                 self.full_loading = false;
@@ -1315,8 +1325,16 @@ impl ImageViewerWindow {
                         crate::media::drop_image_later(dropped, cx);
                     }
                 } else {
-                    if let Some(dropped) = self.thumbs.remove(&path) {
-                        crate::media::drop_image_later(dropped, cx);
+                    // A failed re-decode must not erase a real thumbnail already
+                    // filled from a stage frame; only the 1x1 placeholder goes.
+                    let placeholder = self.thumbs.get(&path).is_some_and(|existing| {
+                        let size = existing.size(0);
+                        size.width.0 <= 1 && size.height.0 <= 1
+                    });
+                    if placeholder {
+                        if let Some(dropped) = self.thumbs.remove(&path) {
+                            crate::media::drop_image_later(dropped, cx);
+                        }
                     }
                     if cancelled {
                         // A neighbour again by now: rebuilding the queues re-asks.

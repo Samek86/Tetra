@@ -616,6 +616,12 @@ impl Workspace {
         let has_pick = items
             .iter()
             .any(|item| !item.missing && self.basket.selected.contains(&folder_key(&item.path)));
+        // Copy/Move act on the pick when there is one: a pick gone missing, or
+        // no folder to land in, disables them instead of a silent no-op (or,
+        // worse, widening to everything).
+        let transferable = count > 0
+            && (self.basket.selected.is_empty() || has_pick)
+            && self.shelf_destination(cx).is_some();
         div()
             .flex_none()
             .px(theme::s_12())
@@ -647,7 +653,7 @@ impl Workspace {
             .child(Self::basket_action(
                 "basket-panel-copy",
                 t!("shelf.copy_here").into_owned(),
-                count == 0,
+                !transferable,
                 cx,
                 |this, _, cx| {
                     let paths = this.basket_chosen(cx);
@@ -657,7 +663,7 @@ impl Workspace {
             .child(Self::basket_action(
                 "basket-panel-move",
                 t!("shelf.move_here").into_owned(),
-                count == 0,
+                !transferable,
                 cx,
                 |this, _, cx| {
                     let paths = this.basket_chosen(cx);
@@ -697,7 +703,8 @@ impl Workspace {
     }
 
     /// The picked item, or every item still there when none is picked (as in the
-    /// basket window).
+    /// basket window). A pick that has since gone missing yields nothing, never
+    /// everything: Move must not widen to the whole basket on its own.
     fn basket_chosen(&self, cx: &gpui::App) -> Vec<PathBuf> {
         let items =
             ShelfStore::global_ref(cx).map_or_default(|store| store.shelf().items().to_vec());
@@ -706,7 +713,7 @@ impl Workspace {
             .filter(|item| !item.missing && self.basket.selected.contains(&folder_key(&item.path)))
             .map(|item| item.path.clone())
             .collect();
-        if picked.is_empty() {
+        if picked.is_empty() && self.basket.selected.is_empty() {
             items
                 .into_iter()
                 .filter(|item| !item.missing)

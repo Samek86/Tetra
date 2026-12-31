@@ -50,6 +50,8 @@ const SET_ROW_MAX: f32 = 200.;
 /// Slack below the last row, so it can scroll clear of the horizontal scrollbar
 /// that sits over the cells' bottom edge.
 const SHEET_BOTTOM_MARGIN: f32 = 50.;
+/// The same slack past the last column, clear of the vertical scrollbar.
+const SHEET_RIGHT_MARGIN: f32 = 50.;
 
 /// A workbook on screen: one sheet's cells, its column widths and row heights, and a sheet being
 /// loaded.
@@ -1137,7 +1139,11 @@ fn sheet_grid_at(
         |offset: Pixels, content: Pixels, area: Pixels| (-offset).min(content - area).max(px(0.));
     let bottom_margin = px(SHEET_BOTTOM_MARGIN * zoom);
     let (off_x, off_y) = (
-        held(offset.x, total_w, area.width),
+        held(
+            offset.x,
+            total_w + px(SHEET_RIGHT_MARGIN * zoom),
+            area.width,
+        ),
         held(offset.y, tops[rows] + bottom_margin, area.height),
     );
     let viewport = area.height;
@@ -1280,7 +1286,7 @@ fn sheet_grid_at(
                 .track_scroll(scroll)
                 .child(
                     div()
-                        .w(total_w)
+                        .w(total_w + px(SHEET_RIGHT_MARGIN * zoom))
                         .h(row_y(rows) + bottom_margin)
                         .relative()
                         .child(cells),

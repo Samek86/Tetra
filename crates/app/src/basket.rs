@@ -87,7 +87,7 @@ impl BasketWindow {
             .filter(|item| !item.missing && self.selected.contains(&folder_key(&item.path)))
             .map(|item| item.path.clone())
             .collect();
-        if picked.is_empty() {
+        if picked.is_empty() && self.selected.is_empty() {
             items
                 .iter()
                 .filter(|item| !item.missing)

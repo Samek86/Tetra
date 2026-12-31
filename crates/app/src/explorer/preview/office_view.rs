@@ -50,6 +50,11 @@ pub(super) fn supported(name: &str) -> bool {
 /// shows those as online-only instead of downloading them (see
 /// `PreviewPane::start_preview`).
 pub(super) fn load(fs: &dyn Fs, path: &Path, size: u64, name: &str) -> PreviewData {
+    // A link's own entry carries no placeholder mark and size 0; following it
+    // to an online-only document must not download it on selection.
+    if arke_core::fs::reading_downloads(path) {
+        return PreviewData::Nothing(None);
+    }
     if size > MAX_BYTES {
         return PreviewData::Unreadable(t!("preview.office_too_large").into_owned());
     }

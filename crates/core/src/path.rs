@@ -344,9 +344,22 @@ pub fn network_hint(path: &Path) -> NetworkHint {
         {
             return NetworkHint::Network;
         }
+        if rest
+            .get(..22)
+            .is_some_and(|head| head.eq_ignore_ascii_case(r"GLOBALROOT\Device\Mup\"))
+        {
+            return NetworkHint::Network;
+        }
         return drive(rest).map_or(NetworkHint::Not, NetworkHint::Drive);
     }
-    if text.starts_with(r"\\.\") {
+    if let Some(rest) = text.strip_prefix(r"\\.\") {
+        // The device namespace can still name a share: \\.\UNC\server\share.
+        if rest
+            .get(..4)
+            .is_some_and(|head| head.eq_ignore_ascii_case(r"UNC\"))
+        {
+            return NetworkHint::Network;
+        }
         return NetworkHint::Not;
     }
     if text.starts_with(r"\\") {
@@ -935,6 +948,8 @@ mod tests {
             (r"C:\a.txt", false),
             (r"\\?\C:\a.txt", false),
             (r"\\.\PIPE\x", false),
+            (r"\\.\UNC\server\share\a.txt", true),
+            (r"\\?\GLOBALROOT\Device\Mup\server\share\a.txt", true),
             (
                 r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\a.txt",
                 false,

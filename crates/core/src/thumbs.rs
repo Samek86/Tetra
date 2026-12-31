@@ -709,6 +709,9 @@ fn decode_heic(
     cancelled(cancel)?;
     let big = decoded_bytes > BIG_DECODE;
     let turn = big.then(|| BIG_DECODES.lock());
+    // The wait for the turn can be long; a decode cancelled in it must not
+    // still run whole behind the picture the user landed on.
+    cancelled(cancel)?;
     #[cfg(test)]
     let _probe = big.then(probe::enter);
     let options = heic_rs::DecodeOptions {

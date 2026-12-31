@@ -151,6 +151,15 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::focus_prev_region))
             .on_action(cx.listener(Self::focus_next_stop))
             .on_action(cx.listener(Self::focus_prev_stop))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseUpEvent, _, _| {
+                    // Released outside the title row (or outside the window and
+                    // back): a stale press must not turn the next file drag
+                    // into a window move.
+                    this.title_drag_press = None;
+                }),
+            )
             .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, cx| {
                 this.peek_pointer_moved(e, cx);
                 // A press on a narrow title-row spacer leaves it with the first move;
