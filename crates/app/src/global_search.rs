@@ -13,7 +13,8 @@
 //!   the USN journal and changes made while closed are caught up on next start. Install/remove goes
 //!   through UAC.
 //! - Network locations (SMB shares, mapped drives) are indexed too while "add network drives and
-//!   recently opened shares automatically" is on (`Settings::search_network_auto`, the default),
+//!   recently opened shares automatically" is on (`Settings::search_network_auto`, off by
+//!   default so a shared file server is never walked unasked),
 //!   except WebDAV ones (SharePoint libraries and the like): walking those whole gets the
 //!   connection dropped (#1592), so they only join when added by hand. Each location can be opted
 //!   in or out from the sidebar context menu (`Settings::search_network`,

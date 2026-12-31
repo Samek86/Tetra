@@ -1319,6 +1319,8 @@ pub(crate) struct Settings {
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
+    /// Off by default: a shared file server must not be walked by every Tetra that can
+    /// reach it. Locations the user adds by hand (`search_network`) are unaffected.
     pub(crate) search_network_auto: bool,
     /// Auto-added network locations the user removed.
     pub(crate) search_network_excluded: Vec<PathBuf>,
@@ -1728,7 +1730,7 @@ impl Default for Settings {
             search_default: crate::explorer::scope::Scope::default(),
             global_search: false,
             search_network: Vec::new(),
-            search_network_auto: true,
+            search_network_auto: false,
             search_network_excluded: Vec::new(),
             search_skipped_drives: Vec::new(),
             search_excluded: Vec::new(),
@@ -3592,7 +3594,7 @@ fn parse_noting(bytes: &[u8], path: &Path) -> Option<(Settings, Vec<String>)> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 16;
+const SETTINGS_VERSION: u32 = 17;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3613,6 +3615,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_14,
     Settings::migrate_to_15,
     Settings::migrate_to_16,
+    Settings::migrate_to_17,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -4078,6 +4081,16 @@ impl Settings {
         self.open_office = crate::open_choices::OpenChoice::Windows;
     }
 
+    /// Version 16 to 17: network drives and recently opened shares are no longer added
+    /// to global search automatically, once, whatever the file said. It was on by
+    /// default, and settings files store every field explicitly, so an existing file
+    /// would keep walking a shared file server — from every PC that uses it — without
+    /// the user ever choosing that. Locations added by hand stay; a file already at
+    /// version 17 keeps whatever the user chose in Settings afterwards.
+    fn migrate_to_17(&mut self, _bytes: &[u8]) {
+        self.search_network_auto = false;
+    }
+
     /// What a double-click opens `path` with (`open_choices.rs`); the Windows default
     /// app for a kind Tetra has no viewer for.
     pub(crate) fn open_choice_for(&self, path: &Path) -> &crate::open_choices::OpenChoice {
@@ -4508,6 +4521,7 @@ mod tests {
         let p = PathBuf::from;
         let mut s = Settings {
             search_network: vec![p(r"\\nas\manual")],
+            search_network_auto: true,
             search_network_excluded: vec![p(r"\\nas\recent")],
             ..Settings::default()
         };
@@ -4523,6 +4537,26 @@ mod tests {
         );
     }
 
+    /// Network auto-add is off by default, and an existing (version 16) file that
+    /// carries the old default is switched off once by the migration, while locations
+    /// added by hand stay and a version 17 file keeps the user's own choice.
+    #[test]
+    fn network_auto_add_defaults_off_and_migrates_existing_files_off() {
+        assert!(!Settings::default().search_network_auto);
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(
+            br#"{"version": 16, "search_network_auto": true, "search_network": ["\\\\nas\\manual"]}"#,
+        );
+        assert!(!old.search_network_auto, "the old default is switched off");
+        assert_eq!(old.search_network.len(), 1, "hand-added locations stay");
+        assert_eq!(old.version, SETTINGS_VERSION);
+        let chosen = read(br#"{"version": 17, "search_network_auto": true}"#);
+        assert!(
+            chosen.search_network_auto,
+            "a later choice in Settings stays"
+        );
+    }
+
     /// Auto mode leaves WebDAV locations out (mapped drives and recent shares alike), while one the
     /// user added by hand is indexed as before (#1592).
     #[test]
@@ -4534,6 +4568,7 @@ mod tests {
         };
         let s = Settings {
             search_network: vec![p(r"\\h@SSL\DavWWWRoot\mine")],
+            search_network_auto: true,
             ..Settings::default()
         };
         let shares = [p(r"\\nas\recent"), p(r"\\h@SSL\DavWWWRoot\recent")];
