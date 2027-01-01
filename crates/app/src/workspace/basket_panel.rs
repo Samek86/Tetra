@@ -816,7 +816,14 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .text_color(theme::text_muted())
-                .child(t!("basket.empty").into_owned())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .whitespace_normal()
+                        .line_height(gpui::relative(1.4))
+                        .child(t!("basket.empty").into_owned()),
+                )
                 .into_any_element();
         }
         // The tile rows sit between two spacers, so a panel taller than its
@@ -916,7 +923,14 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .text_color(theme::text_muted())
-                .child(t!("basket.empty").into_owned())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .whitespace_normal()
+                        .line_height(gpui::relative(1.4))
+                        .child(t!("basket.empty").into_owned()),
+                )
                 .into_any_element();
         }
         div()
