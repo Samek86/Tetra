@@ -30,13 +30,28 @@ const HEIGHT: f32 = 900.;
 /// smaller (it reads on cursor hover; this window is an explicit open).
 const MAX_BYTES: u64 = 100 * 1024 * 1024;
 
-actions!(office_viewer, [CloseOfficeViewer, OfficeOpenDefault]);
+actions!(
+    office_viewer,
+    [
+        CloseOfficeViewer,
+        OfficeOpenDefault,
+        OfficeZoomIn,
+        OfficeZoomOut,
+        OfficeZoomReset
+    ]
+);
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let ctx = Some(CONTEXT);
     cx.bind_keys([
         KeyBinding::new("escape", CloseOfficeViewer, ctx),
         KeyBinding::new("ctrl-o", OfficeOpenDefault, ctx),
+        // Zoom keys, as in every Tetra viewer (Ctrl+wheel up zooms in,
+        // down zooms out, inside the MiruOffice view itself).
+        KeyBinding::new("ctrl-=", OfficeZoomIn, ctx),
+        KeyBinding::new("ctrl-+", OfficeZoomIn, ctx),
+        KeyBinding::new("ctrl--", OfficeZoomOut, ctx),
+        KeyBinding::new("ctrl-0", OfficeZoomReset, ctx),
     ]);
 }
 
@@ -296,6 +311,20 @@ impl OfficeViewerWindow {
         cx.notify();
     }
 
+    /// The document's current zoom (1.0 before it loads).
+    pub(crate) fn zoom(&self, cx: &App) -> f32 {
+        self.view
+            .as_ref()
+            .map_or(1.0, |view| view.read(cx).zoom(cx))
+    }
+
+    fn zoom_by_steps(&mut self, steps: Option<i32>, cx: &mut Context<Self>) {
+        if let Some(view) = &self.view {
+            let view = view.clone();
+            view.update(cx, |view, cx| view.zoom_by_steps(steps, cx));
+        }
+    }
+
     fn open_default_app(&mut self, cx: &mut Context<Self>) {
         self.notice = None;
         let shell = Arc::clone(&self.services.shell);
@@ -402,6 +431,15 @@ impl Render for OfficeViewerWindow {
             }))
             .on_action(cx.listener(|this, _: &OfficeOpenDefault, _, cx| {
                 this.open_default_app(cx);
+            }))
+            .on_action(cx.listener(|this, _: &OfficeZoomIn, _, cx| {
+                this.zoom_by_steps(Some(1), cx);
+            }))
+            .on_action(cx.listener(|this, _: &OfficeZoomOut, _, cx| {
+                this.zoom_by_steps(Some(-1), cx);
+            }))
+            .on_action(cx.listener(|this, _: &OfficeZoomReset, _, cx| {
+                this.zoom_by_steps(None, cx);
             }))
             .size_full()
             .flex()

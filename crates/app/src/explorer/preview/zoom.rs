@@ -738,15 +738,17 @@ impl PreviewPane {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.props.look_open
-            || matches!(
-                self.preview.as_ref().map(|p| &p.body),
-                Some(PreviewBody::Office(_))
-            )
-        {
-            // An Office document zooms inside its MiruOffice entity; these keys are its
-            // (or the list's), not Quick Look's document zoom.
+        if !self.props.look_open {
             cx.propagate();
+            return;
+        }
+        // An Office document zooms inside its MiruOffice entity (Ctrl+wheel
+        // up zooms in, down zooms out, as everywhere); these keys reach
+        // Quick Look first, so forward them to the entity instead of
+        // letting them die here.
+        if let Some(PreviewBody::Office(view)) = self.preview.as_ref().map(|p| &p.body) {
+            let view = view.clone();
+            view.update(cx, |view, cx| view.zoom_by_steps(steps, cx));
             return;
         }
         let image = matches!(

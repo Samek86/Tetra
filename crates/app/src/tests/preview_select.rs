@@ -716,6 +716,147 @@ fn open_in_tetra_opens_the_office_viewer_full_window(cx: &mut TestAppContext) {
         "the drag took a run of text: {text:?}"
     );
     assert!(shell.clipboard().is_none(), "no file on the clipboard");
+    // The full window zooms the same way: Ctrl+wheel up in, down out, and
+    // Ctrl+= / Ctrl+- step the same direction.
+    let root = cx.update(|_, cx| window.root(cx).expect("the office viewer"));
+    let zoom_of = |viewer: &mut VisualTestContext| viewer.update(|_, cx| root.read(cx).zoom(cx));
+    let wheel = |viewer: &mut VisualTestContext, lines: f32| {
+        viewer.simulate_event(gpui::ScrollEvent {
+            position: point(px(600.), px(400.)),
+            delta: gpui::ScrollDelta::Lines(point(0., lines)),
+            modifiers: Modifiers::control(),
+            ..gpui::ScrollEvent::default()
+        });
+        viewer.run_until_parked();
+    };
+    let before = zoom_of(&mut viewer);
+    wheel(&mut viewer, 3.);
+    let zoomed = zoom_of(&mut viewer);
+    assert!(zoomed > before, "viewer Ctrl+wheel up zooms in");
+    wheel(&mut viewer, -3.);
+    assert!(
+        zoom_of(&mut viewer) < zoomed,
+        "viewer Ctrl+wheel down zooms out"
+    );
+    let before = zoom_of(&mut viewer);
+    viewer.simulate_keystrokes("ctrl-=");
+    viewer.run_until_parked();
+    assert!(zoom_of(&mut viewer) > before, "viewer Ctrl+= zooms in");
     viewer.simulate_keystrokes("escape");
     viewer.run_until_parked();
+}
+
+/// The zoom the Office preview entity is painted at.
+fn office_zoom(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> f32 {
+    view.update(cx, |v, cx| {
+        match v.preview.read(cx).shown().map(|p| &p.body) {
+            Some(PreviewBody::Office(office)) => office.read(cx).zoom(cx),
+            _ => panic!("the preview should be an Office document"),
+        }
+    })
+}
+
+/// Ctrl+wheel over the preview at `at`: positive `lines` is wheel up.
+fn office_ctrl_wheel(cx: &mut VisualTestContext, at: Point<Pixels>, lines: f32) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Lines(point(0., lines)),
+        modifiers: Modifiers::control(),
+        ..gpui::ScrollEvent::default()
+    });
+    cx.run_until_parked();
+}
+
+/// User instruction, repeated: Excel, PowerPoint, and Word zoom in the
+/// preview, and Ctrl+wheel up zooms in while Ctrl+wheel down zooms out —
+/// never the reverse, for any of the three formats.
+fn check_office_ctrl_wheel_direction(cx: &mut TestAppContext, name: &str, doc: Vec<u8>) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = office_previewed(cx, shell, name, doc);
+    let frame = drawn(cx, "preview-frame");
+    // The entity parses and lays out in the background; wheel up until the
+    // zoom moves, as the drag tests retry until the text is there.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let before = office_zoom(&view, cx);
+    let zoomed = loop {
+        office_ctrl_wheel(cx, frame.center(), 3.);
+        let zoom = office_zoom(&view, cx);
+        if zoom > before {
+            break zoom;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{name}: Ctrl+wheel up never zoomed in (zoom {zoom}, before {before})"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    office_ctrl_wheel(cx, frame.center(), -3.);
+    let back = office_zoom(&view, cx);
+    assert!(
+        back < zoomed,
+        "{name}: Ctrl+wheel down should zoom out ({zoomed} -> {back})"
+    );
+}
+
+#[gpui::test]
+fn ctrl_wheel_up_zooms_in_for_excel(cx: &mut TestAppContext) {
+    let rows = "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>";
+    let book = arke_core::office::fixtures::xlsx(&[("Data", rows)], &["alpha"], "");
+    check_office_ctrl_wheel_direction(cx, "budget.xlsx", book);
+}
+
+#[gpui::test]
+fn ctrl_wheel_up_zooms_in_for_powerpoint(cx: &mut TestAppContext) {
+    let deck = arke_core::office::fixtures::pptx(&[("One", &["alpha"]), ("Two", &[])], None);
+    check_office_ctrl_wheel_direction(cx, "slides.pptx", deck);
+}
+
+#[gpui::test]
+fn ctrl_wheel_up_zooms_in_for_word_and_quick_look_keys(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = office_previewed(cx, shell, "report.docx", office_doc());
+    let frame = drawn(cx, "preview-frame");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let before = office_zoom(&view, cx);
+    let zoomed = loop {
+        office_ctrl_wheel(cx, frame.center(), 3.);
+        let zoom = office_zoom(&view, cx);
+        if zoom > before {
+            break zoom;
+        }
+        assert!(Instant::now() < deadline, "Ctrl+wheel up never zoomed in");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    office_ctrl_wheel(cx, frame.center(), -3.);
+    assert!(office_zoom(&view, cx) < zoomed, "Ctrl+wheel down zooms out");
+
+    // Quick Look: the same wheel direction, and Ctrl+= / Ctrl+- / Ctrl+0
+    // reach the document instead of dying in Quick Look's handler.
+    cx.simulate_keystrokes("space");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    cx.run_until_parked();
+    let stage = drawn(cx, "ql-stage");
+    let before = office_zoom(&view, cx);
+    office_ctrl_wheel(cx, stage.center(), 3.);
+    let zoomed = office_zoom(&view, cx);
+    assert!(zoomed > before, "Quick Look Ctrl+wheel up zooms in");
+    office_ctrl_wheel(cx, stage.center(), -3.);
+    assert!(
+        office_zoom(&view, cx) < zoomed,
+        "Quick Look Ctrl+wheel down zooms out"
+    );
+    let before = office_zoom(&view, cx);
+    cx.simulate_keystrokes("ctrl-=");
+    cx.run_until_parked();
+    assert!(
+        office_zoom(&view, cx) > before,
+        "Quick Look Ctrl+= zooms in"
+    );
+    let zoomed = office_zoom(&view, cx);
+    cx.simulate_keystrokes("ctrl--");
+    cx.run_until_parked();
+    assert!(
+        office_zoom(&view, cx) < zoomed,
+        "Quick Look Ctrl+- zooms out"
+    );
 }
