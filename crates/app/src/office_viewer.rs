@@ -311,7 +311,8 @@ impl OfficeViewerWindow {
         cx.notify();
     }
 
-    /// The document's current zoom (1.0 before it loads).
+    /// The document's current zoom (1.0 before it loads), for the zoom tests.
+    #[cfg(test)]
     pub(crate) fn zoom(&self, cx: &App) -> f32 {
         self.view
             .as_ref()
